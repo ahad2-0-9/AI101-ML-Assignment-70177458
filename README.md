@@ -2,10 +2,10 @@
 
 | Field | Value |
 |---|---|
-| Name | TODO |
+| Name | Ahad Ahmed |
 | Roll No. (SAP ID) | 70177458 |
 | GitHub | [ahad2-0-9](https://github.com/ahad2-0-9) |
-| Section | TODO |
+| Section | B |
 
 ## Graded tasks (one per pool)
 
@@ -17,7 +17,7 @@
 
 ## Bonus tasks
 
-A2, A3, B2, B3, C1, C2 — TODO
+Not attempted.
 
 ## How to run
 
