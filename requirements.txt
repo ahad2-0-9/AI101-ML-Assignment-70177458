@@ -1,0 +1,18 @@
+# Python 3.11. Local (A1, B1 and other scikit-learn tasks):
+numpy
+pandas
+scikit-learn
+matplotlib
+seaborn
+lightgbm
+openpyxl
+xlrd
+jupyter
+ipykernel
+nbconvert
+kaggle
+python-dotenv
+
+# Pool C (run on Kaggle / Colab GPU; preinstalled there):
+tensorflow
+nltk

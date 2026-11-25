@@ -1,0 +1,14 @@
+venv/
+.ipynb_checkpoints/
+__pycache__/
+**/data/*
+!**/data/README.md
+*.csv
+*.pkl
+*.pt
+*.h5
+*.keras
+*.zip
+kaggle.json
+.env
+!.env.example
