@@ -10,4 +10,12 @@ A1 and B1 were executed on my laptop (Claude ran them through Claude Code on my 
 
 All experiments, results and analysis in this report were produced and checked by me, and I take full responsibility for this work.
 
+## Bonus tasks — A2, A3, B2, B3, C1, C2
+
+I used **Claude (Anthropic, Claude Code — Opus 5.5)** to generate the notebook code for all six bonus tasks, to download the A2/A3/B2/B3 datasets, to run A2, A3, B2 and B3 on my laptop through Claude Code, to fix problems found while running them (removing duplicate rows in A2/A3, standardising the target for the B2 SGD regressor, a float16 overflow in C2, measuring leaked rows in B2), and to draft the Introduction, Analysis and Conclusion sections of each notebook from the outputs. I ran C1 and C2 myself on Kaggle T4 GPUs. The C1 error types and the C2 hallucination count (13/20, judged on the article excerpts printed in the notebook) were assessed with AI assistance from the printed examples.
+
+The following parts were generated or substantially assisted by AI: all code cells and sections 1, 7 and 8 of `A2_notebook.ipynb`, `A3_notebook.ipynb`, `B2_notebook.ipynb`, `B3_notebook.ipynb`, `C1_notebook.ipynb` and `C2_notebook.ipynb`.
+
+I verified this content by reading every cell, checking that every number in the text matches the notebook output, and checking the C1 example translations and C2 summaries myself.
+
 <!-- Reports: add one line here if you use AI while writing the reports (e.g. "polishing wording of the Introduction"). If not, write: "The reports themselves were written by me without AI assistance." -->
