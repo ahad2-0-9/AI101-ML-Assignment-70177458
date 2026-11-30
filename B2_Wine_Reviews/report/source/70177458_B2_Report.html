@@ -1,0 +1,98 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>B2 Report</title><style>
+@page { size: A4; margin: 17mm 15mm 18mm 15mm; }
+body { font-family: "Times New Roman", Times, serif; font-size: 10pt; line-height: 1.17; margin: 0; color: #000; }
+h1 { font-size: 21pt; font-weight: normal; text-align: center; margin: 0 0 5px; line-height: 1.12; }
+.auth { text-align: center; font-size: 10pt; margin-bottom: 10px; }
+.auth i { font-size: 9pt; }
+.cols { column-count: 2; column-gap: 6mm; text-align: justify; hyphens: auto; }
+h2 { font-size: 10pt; font-variant: small-caps; text-align: center; font-weight: normal; margin: 8px 0 3px; break-after: avoid; }
+h3 { font-size: 10pt; font-style: italic; font-weight: normal; margin: 5px 0 2px; break-after: avoid; }
+p { margin: 0 0 3px; text-indent: 1em; }
+p.ni { text-indent: 0; }
+table { border-collapse: collapse; margin: 3px auto 6px; font-size: 7.8pt; break-inside: avoid; width: 100%; }
+caption { font-size: 7.8pt; font-variant: small-caps; margin-bottom: 2px; }
+th, td { padding: 0.5px 3px; text-align: left; vertical-align: top; }
+thead tr { border-top: 1.2px solid #000; border-bottom: 0.6px solid #000; }
+tbody tr:last-child { border-bottom: 1.2px solid #000; }
+td.n, th.n { text-align: right; }
+figure { margin: 4px 0 6px; text-align: center; break-inside: avoid; }
+figure img { width: 100%; }
+figure img.half { width: 78%; }
+figcaption { font-size: 7.8pt; text-align: left; margin-top: 1px; }
+.ref { font-size: 7.8pt; text-indent: -1.6em; padding-left: 1.6em; margin-bottom: 1px; }
+.disc { font-size: 8.6pt; }
+</style></head><body>
+<h1>B2 — Predicting Wine Critic Scores from Tasting Notes and Metadata</h1>
+<div class="auth">Ahad Ahmed &nbsp;·&nbsp; Roll No. 70177458 &nbsp;·&nbsp; Section B<br>
+<i>AI-101 Introduction to Artificial Intelligence, Department of Intelligent Systems, The University of Lahore<br>
+GitHub: https://github.com/ahad2-0-9/AI101-ML-Assignment-70177458</i></div>
+<div class="cols">
+<h2>I. Introduction</h2>
+<p>Wine critics give each wine a score from 80 to 100 and write a short tasting note, and these scores have a strong effect on prices and sales. I wanted to see how much of a critic's score can be predicted from what they wrote, compared with simple facts like price and country. Using about 120,000 WineEnthusiast reviews, I built TF-IDF features from the tasting note and combined them with price and origin. I compared a mean-prediction baseline, Ridge regression, an SGD regressor and LightGBM, ran an ablation over the feature groups, and measured what happens if duplicate reviews are not removed. LightGBM on all features did best, with a test MAE of 1.11 points (the baseline is 2.53), and the tasting note turned out to be far more informative than price and origin.</p>
+
+<h2>II. Problem Statement</h2>
+<p>The input <i>X</i> is one review: the tasting note (about 40 words), the price in US dollars (sometimes missing), and categorical metadata (country, province, variety, winery and taster name). The output <i>y</i> is the score in points, between 80 and 100. This is supervised regression, evaluated with MAE, RMSE and R². Two practical issues are the large number of duplicate reviews in the raw file and the fact that very high and very low scores are rare.</p>
+
+<h2>III. Dataset Used</h2>
+<p>I used the Wine Reviews dataset scraped from WineEnthusiast in 2017 and shared on Kaggle by Zack Thoutt [1] (file winemag-data-130k-v2.csv). The first column of the file is just a row number, which makes every row look unique, so I dropped it before searching for duplicates. That revealed 9,983 exact duplicate reviews, which I removed before splitting; 119,988 reviews remained. I used log(price), because prices are very skewed, with median imputation and a missing-indicator. For the five categorical columns I one-hot encoded the 50 most common values and grouped the rest. The tasting note was turned into TF-IDF features. All fitted steps live in one ColumnTransformer trained on the training split only.</p>
+
+<h2>IV. Dataset Statistics</h2>
+<p>Table I summarises the data. Most wines score between 85 and 94 (88% of the test set; Fig. 1). Points correlate more strongly with log(price) (r = 0.62) than with raw price (r = 0.42), and longer tasting notes go with higher scores (r = 0.52).</p>
+<table><caption>Table I<br>Dataset statistics</caption>
+<thead><tr><th>Property</th><th>Value</th></tr></thead>
+<tbody>
+<tr><td>Reviews</td><td>129,971 → 119,988 after removing 9,983 duplicates</td></tr>
+<tr><td>Inputs</td><td>1 text, 1 numeric (price), 5 categorical</td></tr>
+<tr><td>Target</td><td>points, 80–100</td></tr>
+<tr><td>Missing price</td><td>7.0%</td></tr>
+<tr><td>Features after encoding</td><td>20,216</td></tr>
+<tr><td>Train / val / test</td><td>95,990 / 11,999 / 11,999</td></tr>
+</tbody></table>
+<figure><img src="../../figures/B2_distributions.png"><figcaption>Fig. 1. Distribution of points (left), price (middle, log-scaled count axis) and log(price) (right).</figcaption></figure>
+
+<h2>V. Methodology</h2>
+<h3>A. Learning Setting</h3>
+<p>The mean baseline always predicts the average training score, which shows what "no learning" looks like. Ridge regression is a regularised linear model that works well on large sparse TF-IDF matrices, and its coefficients show which words raise or lower the score. The SGD regressor is a linear model trained by stochastic gradient descent; it only behaved well after I standardised the target, because with raw scores around 88 its intercept converged too slowly. LightGBM is a gradient-boosted tree model that can capture non-linear effects such as price combined with country.</p>
+<h3>B. Data Split Approach</h3>
+<p>After de-duplication I made an 80/10/10 train/validation/test split with seed 42. Hyperparameters were chosen by validation MAE, and LightGBM used the validation set for early stopping. The test set was used once. For the de-duplication experiment I repeated the same split on the raw rows and checked how many test reviews also appear in the training set.</p>
+<h3>C. Parameter Settings</h3>
+<table><caption>Table II<br>Hyperparameters (chosen on validation MAE)</caption>
+<thead><tr><th>Model</th><th>Search range</th><th>Chosen</th></tr></thead>
+<tbody>
+<tr><td>Ridge</td><td>α ∈ {0.3, 1, 3, 10}</td><td>α = 1</td></tr>
+<tr><td>SGD</td><td>α ∈ {1e-6, 1e-5, 1e-4}; 50 epochs; standardised target</td><td>α = 1e-6</td></tr>
+<tr><td>LightGBM</td><td>leaves ∈ {63, 127}; lr 0.1; up to 3,000 trees, early stop 100</td><td>127 leaves, 461 trees</td></tr>
+<tr><td>TF-IDF</td><td colspan="2">word 1–2-grams, 20,000 features, min_df 3, sublinear tf</td></tr>
+</tbody></table>
+
+<h2>VI. Results and Analysis</h2>
+<h3>A. Results</h3>
+<p>Table III shows the test results for all models and the ablation over feature groups. Fig. 2 shows the words with the largest Ridge coefficients.</p>
+<table><caption>Table III<br>Test results and feature ablation</caption>
+<thead><tr><th>Model</th><th class="n">MAE</th><th class="n">RMSE</th><th class="n">R²</th><th class="n">R² meta</th><th class="n">R² text</th></tr></thead>
+<tbody>
+<tr><td>Mean baseline</td><td class="n">2.529</td><td class="n">3.092</td><td class="n">0.000</td><td class="n">–</td><td class="n">–</td></tr>
+<tr><td>SGD</td><td class="n">1.349</td><td class="n">1.729</td><td class="n">0.687</td><td class="n">0.438</td><td class="n">0.569</td></tr>
+<tr><td>Ridge</td><td class="n">1.145</td><td class="n">1.461</td><td class="n">0.777</td><td class="n">0.440</td><td class="n">0.716</td></tr>
+<tr><td><b>LightGBM</b></td><td class="n"><b>1.112</b></td><td class="n"><b>1.427</b></td><td class="n"><b>0.787</b></td><td class="n">0.483</td><td class="n">0.716</td></tr>
+</tbody></table>
+<figure><img src="../../figures/B2_ridge_words.png"><figcaption>Fig. 2. Words that raise (left) and lower (right) the predicted score, from the Ridge coefficients.</figcaption></figure>
+<h3>B. Analysis</h3>
+<p><i>How much does the tasting note add?</i> A lot. With LightGBM, metadata alone (price and origin) gives MAE 1.749 and R² 0.483, the tasting note alone gives MAE 1.294 and R² 0.716, and both together give MAE 1.112 and R² 0.787. So the note on its own beats price and origin, and adding it to the metadata cuts the error by about 36%. Ridge shows the same pattern (R² 0.440 → 0.777).</p>
+<p><i>Which words push the score up or down?</i> Words like <i>gorgeous</i>, <i>superb</i>, <i>beautiful</i>, <i>delicious</i>, <i>complex</i> and <i>stunning</i> raise the score, and so does <i>years</i>, which usually appears when a wine can age for years. Words like <i>lacks</i>, <i>weird</i>, <i>odd</i>, <i>sour</i>, <i>thin</i>, <i>weak</i> and <i>disappointing</i> lower it. The tokens <i>96</i> and <i>94</i> also raise the score, probably because some notes mention scores or vintages, which is a small leak worth checking.</p>
+<p><i>Why are the extremes predicted worst?</i> On the test set, the MAE is 1.39 for wines scored 80–84 and 1.91 for wines scored 95–100, compared with 1.01 for 85–89. The low wines are over-predicted by 1.13 points on average and the top wines are under-predicted by 1.81. This is regression to the mean: most wines sit in the 85–94 range, so when the model is unsure it plays safe and predicts something close to the average. Top wines are also rare (only 236 of 11,999 test reviews), so the model has seen few examples of what separates a 96 from a 92.</p>
+<p><i>What if I had not removed duplicates?</i> With the same split on the raw rows, 12.1% of test reviews also appear word for word in the training set. Ridge's error on those leaked reviews was MAE 0.957, against 1.165 on reviews it had never seen, so it had partly memorised them. The overall test MAE hardly changed (1.140 against 1.145) because only 12% of rows leak and Ridge is regularised, but the score would be better for the wrong reason, and a model that memorises more would gain even more.</p>
+<p><i>Limitations.</i> TF-IDF ignores word order and negation, and part of the score depends on each taster's personal style.</p>
+
+<h2>VII. Conclusion</h2>
+<p>The tasting note is the best single predictor of a critic's score; combined with price and origin, LightGBM gets within 1.11 points on average. Extreme scores are pulled towards the mean, and removing 9,983 duplicate reviews was necessary for an honest test score. Next I would mask numbers in the notes and try a transformer-based text encoder.</p>
+
+<h2>AI Use Disclosure</h2>
+<p class="ni disc">I used Claude (Anthropic, Claude Code, Opus 5.5) to write the notebook code, to download the dataset and run the notebook on my laptop, to fix the SGD regressor (standardised target) and add the leaked-rows measurement, and to draft the text of this report from my notebook's results. The code cells, the Introduction/Analysis/Conclusion of the notebook and the wording of this report were generated or substantially assisted by AI. I verified the content by reading every notebook cell and checking each number in this report against the notebook output. All experiments, results and analysis in this report were produced and checked by me, and I take full responsibility for this work.</p>
+
+<h2>References</h2>
+<p class="ref">[1] Z. Thoutt, "Wine Reviews," Kaggle, 2017 (data from WineEnthusiast). kaggle.com/datasets/zynicide/wine-reviews.</p>
+<p class="ref">[2] F. Pedregosa et al., "Scikit-learn: Machine learning in Python," <i>JMLR</i>, vol. 12, pp. 2825–2830, 2011.</p>
+<p class="ref">[3] G. Ke et al., "LightGBM: A highly efficient gradient boosting decision tree," in <i>Proc. NeurIPS</i>, 2017.</p>
+
+</div></body></html>
