@@ -1,0 +1,99 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>B3 Report</title><style>
+@page { size: A4; margin: 17mm 15mm 18mm 15mm; }
+body { font-family: "Times New Roman", Times, serif; font-size: 10pt; line-height: 1.17; margin: 0; color: #000; }
+h1 { font-size: 21pt; font-weight: normal; text-align: center; margin: 0 0 5px; line-height: 1.12; }
+.auth { text-align: center; font-size: 10pt; margin-bottom: 10px; }
+.auth i { font-size: 9pt; }
+.cols { column-count: 2; column-gap: 6mm; text-align: justify; hyphens: auto; }
+h2 { font-size: 10pt; font-variant: small-caps; text-align: center; font-weight: normal; margin: 8px 0 3px; break-after: avoid; }
+h3 { font-size: 10pt; font-style: italic; font-weight: normal; margin: 5px 0 2px; break-after: avoid; }
+p { margin: 0 0 3px; text-indent: 1em; }
+p.ni { text-indent: 0; }
+table { border-collapse: collapse; margin: 3px auto 6px; font-size: 7.8pt; break-inside: avoid; width: 100%; }
+caption { font-size: 7.8pt; font-variant: small-caps; margin-bottom: 2px; }
+th, td { padding: 0.5px 3px; text-align: left; vertical-align: top; }
+thead tr { border-top: 1.2px solid #000; border-bottom: 0.6px solid #000; }
+tbody tr:last-child { border-bottom: 1.2px solid #000; }
+td.n, th.n { text-align: right; }
+figure { margin: 4px 0 6px; text-align: center; break-inside: avoid; }
+figure img { width: 100%; }
+figure img.half { width: 78%; }
+figcaption { font-size: 7.8pt; text-align: left; margin-top: 1px; }
+.ref { font-size: 7.8pt; text-indent: -1.6em; padding-left: 1.6em; margin-bottom: 1px; }
+.disc { font-size: 8.6pt; }
+</style></head><body>
+<h1>B3 — Predicting Star Ratings of E-Commerce Clothing Reviews</h1>
+<div class="auth">Ahad Ahmed &nbsp;·&nbsp; Roll No. 70177458 &nbsp;·&nbsp; Section B<br>
+<i>AI-101 Introduction to Artificial Intelligence, Department of Intelligent Systems, The University of Lahore<br>
+GitHub: https://github.com/ahad2-0-9/AI101-ML-Assignment-70177458</i></div>
+<div class="cols">
+<h2>I. Introduction</h2>
+<p>Online shops collect thousands of reviews, and predicting the star rating from the review text helps to spot unhappy customers quickly and to find reviews whose stars do not match what they say. In this task I predicted 1–5 star ratings for women's clothing reviews from the review text, the reviewer's age, the number of "helpful" votes and the product category. I compared multinomial Logistic Regression, a linear SVM and LightGBM, each with and without class weighting, ran a feature ablation, and also tried a simpler negative/neutral/positive version of the task. Logistic Regression with balanced class weights did best, with a macro-F1 of 0.491 on five classes and 0.654 on three. Most of its mistakes are between neighbouring ratings such as 4 and 5 stars.</p>
+
+<h2>II. Problem Statement</h2>
+<p>The input <i>X</i> is one review: title and text, reviewer age, positive-feedback count and the product's division, department and class. The output <i>y</i> is the star rating from 1 to 5. This is supervised multi-class classification, and the classes are ordered (ordinal), so I also report the average number of stars the prediction is off by (ordinal MAE). The ratings are heavily skewed towards 5 stars, so the main metric is macro-F1. One column, Recommended IND, is deliberately not used (Section VI).</p>
+
+<h2>III. Dataset Used</h2>
+<p>I used the Women's E-Commerce Clothing Reviews dataset from Kaggle [1] (CC0), which contains 23,486 anonymised reviews from a real online retailer. I dropped 845 reviews with empty text, leaving 22,641, and joined the title and the review into one lower-cased text. Features: TF-IDF of the text, age, log(1 + positive-feedback count), review length in words, and one-hot encoding of division, department and class (missing categories filled with "Missing"). All of this is inside one ColumnTransformer fitted on the training split only.</p>
+
+<h2>IV. Dataset Statistics</h2>
+<p>Table I summarises the data. Over half the reviews are 5 stars and fewer than 4% are 1 star (Fig. 1). Average ratings are similar across departments (about 4.1–4.3 stars), except the small Trend department at 3.84.</p>
+<table><caption>Table I<br>Dataset statistics</caption>
+<thead><tr><th>Property</th><th>Value</th></tr></thead>
+<tbody>
+<tr><td>Reviews</td><td>23,486 → 22,641 (845 empty texts removed)</td></tr>
+<tr><td>Inputs</td><td>1 text, 3 numeric, 3 categorical</td></tr>
+<tr><td>Ratings</td><td>1★ 3.6%, 2★ 6.8%, 3★ 12.5%, 4★ 21.7%, 5★ 55.4%</td></tr>
+<tr><td>Features after encoding</td><td>30,035 (TF-IDF 30k + numeric + one-hot)</td></tr>
+<tr><td>Train / val / test</td><td>15,848 / 3,396 / 3,397 (stratified)</td></tr>
+</tbody></table>
+<figure><img src="../../figures/B3_eda.png"><figcaption>Fig. 1. Rating distribution (left), review length per rating (middle) and reviewer age (right).</figcaption></figure>
+
+<h2>V. Methodology</h2>
+<h3>A. Learning Setting</h3>
+<p>Multinomial Logistic Regression and a linear SVM are strong, fast choices for sparse TF-IDF text, and Logistic Regression's coefficients show which words go with each rating. LightGBM is a gradient-boosted tree model that could use non-linear patterns in the structured features. Each model was trained with class_weight = None and with 'balanced', which makes mistakes on the rare 1★ and 2★ classes cost more.</p>
+<h3>B. Data Split Approach</h3>
+<p>I used a stratified 70/15/15 train/validation/test split with seed 42 so that each part has the same rating mix. All settings and the final model were chosen by macro-F1 on the validation set, and the test set was used once. Recommended IND was excluded because it is target leakage: the customer fills it in at the same moment as the rating, so it would not be available when a prediction is needed, and it is almost a copy of the answer.</p>
+<h3>C. Parameter Settings</h3>
+<table><caption>Table II<br>Hyperparameters (chosen on validation macro-F1)</caption>
+<thead><tr><th>Model</th><th>Search range</th><th>Chosen (val F1)</th></tr></thead>
+<tbody>
+<tr><td>LogReg</td><td>C ∈ {0.3, 1, 3, 10} × weights none / balanced</td><td>C = 1, balanced (0.497)</td></tr>
+<tr><td>Linear SVM</td><td>C ∈ {0.03, 0.1, 0.3, 1} × weights</td><td>C = 0.1, balanced (0.492)</td></tr>
+<tr><td>LightGBM</td><td>400 trees, lr 0.1, 31 leaves × weights</td><td>balanced (0.459)</td></tr>
+<tr><td>TF-IDF</td><td colspan="2">word 1–2-grams, 30,000 features, min_df 2, sublinear tf</td></tr>
+</tbody></table>
+
+<h2>VI. Results and Analysis</h2>
+<h3>A. Results</h3>
+<p>Table III shows the test results. Fig. 2 shows the confusion matrix of the selected model.</p>
+<table><caption>Table III<br>Test results (5 classes)</caption>
+<thead><tr><th>Model</th><th>Weights</th><th class="n">Acc.</th><th class="n">Macro-F1</th><th class="n">Ord. MAE</th><th class="n">Rec. 1★</th></tr></thead>
+<tbody>
+<tr><td>LogReg</td><td>none</td><td class="n">.649</td><td class="n">.450</td><td class="n">.436</td><td class="n">.22</td></tr>
+<tr><td><b>LogReg</b></td><td><b>balanced</b></td><td class="n">.638</td><td class="n"><b>.491</b></td><td class="n">.444</td><td class="n"><b>.47</b></td></tr>
+<tr><td>Linear SVM</td><td>none</td><td class="n">.648</td><td class="n">.431</td><td class="n">.446</td><td class="n">.19</td></tr>
+<tr><td>Linear SVM</td><td>balanced</td><td class="n">.657</td><td class="n">.485</td><td class="n">.427</td><td class="n">.46</td></tr>
+<tr><td>LightGBM</td><td>none</td><td class="n">.652</td><td class="n">.446</td><td class="n">.445</td><td class="n">.20</td></tr>
+<tr><td>LightGBM</td><td>balanced</td><td class="n">.644</td><td class="n">.460</td><td class="n">.437</td><td class="n">.24</td></tr>
+</tbody></table>
+<figure><img class="half" src="../../figures/B3_confusion_matrix.png"><figcaption>Fig. 2. Confusion matrix of Logistic Regression (balanced) on the test set.</figcaption></figure>
+<h3>B. Analysis</h3>
+<p><i>Which adjacent ratings are most confused?</i> 82.2% of all errors (1,010 of 1,229) are between neighbouring ratings, and the largest single confusion is between 4 and 5 stars: 327 five-star reviews were predicted as 4 stars and 219 four-star reviews as 5 stars. I think this is mostly ambiguity in the labels rather than a modelling failure. The words most linked to 4 stars (<i>little</i>, <i>bit</i>, <i>great</i>, <i>nice</i>, <i>cute</i>, <i>comfy</i>) overlap heavily with those for 5 stars (<i>love</i>, <i>perfect</i>, <i>great</i>, <i>comfortable</i>), and two customers can write almost the same happy review and click different stars. An ordinal MAE of 0.44 shows the model is usually less than one star away.</p>
+<p><i>Class weighting.</i> Balanced weights improved macro-F1 for every model (Logistic Regression 0.450 → 0.491) because recall on the rare 1★ class roughly doubled (0.22 → 0.47). The cost was about one point of accuracy, mainly because 5★ recall dropped from 0.88 to 0.79.</p>
+<p><i>Do the structured features add anything?</i> No. Structured features alone gave macro-F1 0.202, text alone 0.492 and both together 0.491. Age, feedback count and category say very little about how much a customer liked an item; the text carries the signal.</p>
+<p><i>Is the 3-class framing more useful?</i> Yes. Grouping ratings into negative (1–2), neutral (3) and positive (4–5) gives macro-F1 0.654 and accuracy 0.819, and positive reviews are found very reliably (F1 0.926). For a business the key question is usually "is this customer unhappy?", and negative recall is 0.61. Neutral stays hardest (F1 0.464) because these reviews mix praise and complaints. Three misclassified examples: a 5★ review predicted negative ("so cute… these photos do not do the vest any justice… walk away"), where negative-sounding phrases sit inside a happy story; a 2★ review predicted positive ("too sheer… great style and beautiful light fabric, but you can see right thru it"), with many positive words and one decisive complaint; and a 3★ review predicted positive ("pretty, if you have an alterations whiz… gorgeous sleeves"), which is praise with a hidden condition.</p>
+<p><i>Limitations.</i> TF-IDF ignores word order and negation ("not great"), and star ratings are subjective.</p>
+
+<h2>VII. Conclusion</h2>
+<p>The review text predicts star ratings moderately well (macro-F1 0.49, or 0.65 with three classes). Class weighting is essential for the rare low ratings, and most errors are between neighbouring stars because the labels themselves are ambiguous. A transformer model such as DistilBERT, which understands negation and word order, would be my next step.</p>
+
+<h2>AI Use Disclosure</h2>
+<p class="ni disc">I used Claude (Anthropic, Claude Code, Opus 5.5) to write the notebook code, to download the dataset and run the notebook on my laptop, and to draft the text of this report from my notebook's results. The code cells, the Introduction/Analysis/Conclusion of the notebook and the wording of this report were generated or substantially assisted by AI. I verified the content by reading every notebook cell and checking each number in this report against the notebook output. All experiments, results and analysis in this report were produced and checked by me, and I take full responsibility for this work.</p>
+
+<h2>References</h2>
+<p class="ref">[1] N. Brooks, "Women's E-Commerce Clothing Reviews," Kaggle, 2018. kaggle.com/datasets/nicapotato/womens-ecommerce-clothing-reviews.</p>
+<p class="ref">[2] F. Pedregosa et al., "Scikit-learn: Machine learning in Python," <i>JMLR</i>, vol. 12, pp. 2825–2830, 2011.</p>
+<p class="ref">[3] G. Ke et al., "LightGBM: A highly efficient gradient boosting decision tree," in <i>Proc. NeurIPS</i>, 2017.</p>
+
+</div></body></html>
