@@ -1,0 +1,104 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>C3 Report</title><style>
+@page { size: A4; margin: 17mm 15mm 18mm 15mm; }
+body { font-family: "Times New Roman", Times, serif; font-size: 10pt; line-height: 1.17; margin: 0; color: #000; }
+h1 { font-size: 21pt; font-weight: normal; text-align: center; margin: 0 0 5px; line-height: 1.12; }
+.auth { text-align: center; font-size: 10pt; margin-bottom: 10px; }
+.auth i { font-size: 9pt; }
+.cols { column-count: 2; column-gap: 6mm; text-align: justify; hyphens: auto; }
+h2 { font-size: 10pt; font-variant: small-caps; text-align: center; font-weight: normal; margin: 8px 0 3px; break-after: avoid; }
+h3 { font-size: 10pt; font-style: italic; font-weight: normal; margin: 5px 0 2px; break-after: avoid; }
+p { margin: 0 0 3px; text-indent: 1em; }
+p.ni { text-indent: 0; }
+table { border-collapse: collapse; margin: 3px auto 6px; font-size: 7.8pt; break-inside: avoid; width: 100%; }
+caption { font-size: 7.8pt; font-variant: small-caps; margin-bottom: 2px; }
+th, td { padding: 0.5px 3px; text-align: left; vertical-align: top; }
+thead tr { border-top: 1.2px solid #000; border-bottom: 0.6px solid #000; }
+tbody tr:last-child { border-bottom: 1.2px solid #000; }
+td.n, th.n { text-align: right; }
+figure { margin: 4px 0 6px; text-align: center; break-inside: avoid; }
+figure img { width: 100%; }
+figure img.half { width: 78%; }
+figcaption { font-size: 7.8pt; text-align: left; margin-top: 1px; }
+.ref { font-size: 7.8pt; text-indent: -1.6em; padding-left: 1.6em; margin-bottom: 1px; }
+.disc { font-size: 8.6pt; }
+</style></head><body>
+<h1>C3 — Image Captioning with a CNN Encoder and an LSTM Decoder</h1>
+<div class="auth">Ahad Ahmed &nbsp;·&nbsp; Roll No. 70177458 &nbsp;·&nbsp; Section B<br>
+<i>AI-101 Introduction to Artificial Intelligence, Department of Intelligent Systems, The University of Lahore<br>
+GitHub: https://github.com/ahad2-0-9/AI101-ML-Assignment-70177458</i></div>
+<div class="cols">
+<h2>I. Introduction</h2>
+<p>Image captioning means looking at a photo and writing a short sentence about it, for example "a dog runs through the grass". It is useful for screen readers for blind users and for searching photo collections, and it is a good exercise because it joins computer vision and language generation in one model. In this task I built a captioning model on Flickr8k: a frozen ImageNet CNN turns each photo into a feature vector, and an LSTM writes the caption word by word. I compared two CNN encoders (InceptionV3 and ResNet-50) and three ways of decoding (greedy, beam search with 3 and with 5 beams). The best setup, InceptionV3 with beam size 5, reached BLEU-1 0.568 and BLEU-4 0.168, but its captions are quite generic and it often gets people and numbers wrong.</p>
+
+<h2>II. Problem Statement</h2>
+<p>The input <i>X</i> is an RGB photo and the output <i>y</i> is an English sentence, produced one word at a time. This is supervised sequence-to-sequence learning (image to text). Each training photo comes with five human captions. The model is scored with corpus BLEU-1 to BLEU-4 against all five reference captions of each test photo. A practical constraint is that there are only about 6,000 training photos, so the image encoder has to be pretrained.</p>
+
+<h2>III. Dataset Used</h2>
+<p>I used Flickr8k [1] from Kaggle (adityajn105/flickr8k, CC0): 8,091 photos of everyday scenes, each with five captions written by crowd workers, 40,455 captions in total. I lower-cased the captions, removed punctuation and digits, dropped one-letter words except "a", and wrapped each caption in <i>startseq</i> and <i>endseq</i> tokens. The vocabulary was built from the training captions only, keeping words that appear at least five times. Unknown words map to an &lt;unk&gt; token.</p>
+
+<h2>IV. Dataset Statistics</h2>
+<p>Table I summarises the data. Captions are short (Fig. 1); the most frequent words are "a", "in", "the", "on", "is", "and", "dog", "with" and "man", which already hints at why the model's captions end up generic.</p>
+<table><caption>Table I<br>Dataset statistics</caption>
+<thead><tr><th>Property</th><th>Value</th></tr></thead>
+<tbody>
+<tr><td>Photos / captions</td><td>8,091 / 40,455 (5 per photo)</td></tr>
+<tr><td>Vocabulary (train)</td><td>7,416 words → 2,545 with frequency ≥ 5</td></tr>
+<tr><td>Max caption length</td><td>38 tokens (incl. start/end)</td></tr>
+<tr><td>Train / val / test photos</td><td>6,000 / 1,000 / 1,091 (split by photo)</td></tr>
+<tr><td>Training pairs (prefix → next word)</td><td>353,786 (val 59,031)</td></tr>
+</tbody></table>
+<figure><img class="half" src="../../figures/C3_caption_lengths.png"><figcaption>Fig. 1. Distribution of caption lengths (words).</figcaption></figure>
+
+<h2>V. Methodology</h2>
+<h3>A. Learning Setting</h3>
+<p>The encoder is an ImageNet-pretrained CNN with its weights frozen. I take the global-average-pooled output, a 2,048-number vector per photo, and cache it once, which makes training fast. Model 1 uses InceptionV3 (299×299 input); Model 2 is the one required variation, a different backbone, ResNet-50 (224×224). The decoder is the same "merge" architecture for both: the image vector goes through a dense layer, the caption prefix goes through an embedding layer and an LSTM, the two are added, and a softmax predicts the next word. Changing only the CNN keeps the comparison fair.</p>
+<h3>B. Data Split Approach</h3>
+<p>I split by photo, not by caption, with seed 42: 6,000 training, 1,000 validation and 1,091 test photos, and I checked that no photo appears in two sets. If captions were split at random, the same photo could be in both training and test. The vocabulary was built from training captions only. Validation loss was used for early stopping, and the test photos were only used for the final BLEU scores.</p>
+<h3>C. Parameter Settings</h3>
+<table><caption>Table II<br>Model and training settings (both encoders)</caption>
+<thead><tr><th>Setting</th><th>Value</th></tr></thead>
+<tbody>
+<tr><td>Image branch</td><td>2,048-d → Dropout 0.4 → Dense 256 (ReLU)</td></tr>
+<tr><td>Text branch</td><td>Embedding 256 (masked) → Dropout 0.4 → LSTM 256</td></tr>
+<tr><td>Merge / output</td><td>add → Dense 256 (ReLU) → softmax over 2,545 words</td></tr>
+<tr><td>Training</td><td>Adam, lr 0.001, batch 128, sparse cross-entropy, teacher forcing</td></tr>
+<tr><td>Stopping</td><td>max 20 epochs, early stopping on val loss (patience 3); 6 epochs run, best at epoch 3</td></tr>
+<tr><td>Decoding</td><td>greedy; beam k = 3 and 5 (length-normalised)</td></tr>
+<tr><td>Hardware / time</td><td>Kaggle Tesla T4 GPU; 2.5 min (Inception), 2.4 min (ResNet)</td></tr>
+</tbody></table>
+
+<h2>VI. Results and Analysis</h2>
+<h3>A. Results</h3>
+<p>Table III gives corpus BLEU on the 1,091 test photos, together with the number of distinct words used and the average caption length. Fig. 2 shows the loss curves.</p>
+<table><caption>Table III<br>Test results (BLEU against 5 references)</caption>
+<thead><tr><th>Encoder</th><th>Decoding</th><th class="n">B-1</th><th class="n">B-2</th><th class="n">B-3</th><th class="n">B-4</th><th class="n">Words</th><th class="n">Len.</th></tr></thead>
+<tbody>
+<tr><td>Inception</td><td>greedy</td><td class="n">.538</td><td class="n">.355</td><td class="n">.226</td><td class="n">.146</td><td class="n">260</td><td class="n">11.6</td></tr>
+<tr><td>Inception</td><td>beam 3</td><td class="n">.560</td><td class="n">.377</td><td class="n">.249</td><td class="n">.164</td><td class="n">273</td><td class="n">11.4</td></tr>
+<tr><td><b>Inception</b></td><td><b>beam 5</b></td><td class="n"><b>.568</b></td><td class="n"><b>.382</b></td><td class="n"><b>.253</b></td><td class="n"><b>.168</b></td><td class="n">276</td><td class="n">11.0</td></tr>
+<tr><td>ResNet-50</td><td>greedy</td><td class="n">.444</td><td class="n">.291</td><td class="n">.183</td><td class="n">.116</td><td class="n">296</td><td class="n">14.0</td></tr>
+<tr><td>ResNet-50</td><td>beam 3</td><td class="n">.522</td><td class="n">.350</td><td class="n">.229</td><td class="n">.149</td><td class="n">293</td><td class="n">12.4</td></tr>
+<tr><td>ResNet-50</td><td>beam 5</td><td class="n">.544</td><td class="n">.369</td><td class="n">.244</td><td class="n">.163</td><td class="n">288</td><td class="n">11.8</td></tr>
+</tbody></table>
+<figure><img src="../../figures/C3_loss_curves.png"><figcaption>Fig. 2. Training and validation loss for both encoders. Validation loss is lowest at the third epoch.</figcaption></figure>
+<h3>B. Analysis</h3>
+<p><i>Does beam search help, and does it make captions more generic?</i> Beam search improved BLEU for both encoders, more for ResNet-50 (BLEU-4 0.116 → 0.163) than for InceptionV3 (0.146 → 0.168). It also made captions shorter (InceptionV3 11.6 → 11.0 words, ResNet-50 14.0 → 11.8), because it prefers high-probability, safe sequences. Whether it made them more generic is mixed: ResNet-50 used fewer distinct words with beam search (296 → 288), but InceptionV3 used slightly more (260 → 276). Beam search was also about 70 times slower than greedy decoding (around 280 s against 4 s).</p>
+<p><i>Why safe, repetitive captions?</i> The best model only uses about 270 different words out of 2,545, roughly 11% of the vocabulary. Training with cross-entropy rewards the most likely next word, and Flickr8k captions are full of the same openings ("a man in a…", "a dog is…"). The whole photo is squeezed into one vector with no attention over image regions, so small details are lost and the decoder falls back on common phrases. In the 20 worst test captions, 13 used the pattern "in a <i>colour</i> shirt" and 6 got stuck repeating a phrase.</p>
+<p><i>Common errors.</i> I tagged the 20 lowest-scoring test captions (one caption can have several errors): wrong action 12, counting (a group described as one person) 11, wrong object or scene 9, wrong gender or age 8, repetition 6 and wrong colour 2. A word count over all test captions shows a clear bias: the model wrote "man" 343 times against 183 in an average reference set, but "boy" only 21 times against 94, and it almost never used plurals ("men" 2 against 37, "women" 0 against 18). In other words, it tends to describe one adult man whatever is in the photo.</p>
+<p><i>Which encoder?</i> InceptionV3 beat ResNet-50 with every decoder. Both give 2,048-d features, but InceptionV3 sees a larger input (299 against 224 pixels). Both models started to overfit after epoch 3 (Fig. 2), and early stopping kept those weights.</p>
+<p><i>Limitations.</i> BLEU only counts word overlap, not correctness, and my error tags are my own judgement on 20 examples.</p>
+
+<h2>VII. Conclusion</h2>
+<p>A frozen CNN with an LSTM merge decoder learns reasonable captions (BLEU-4 0.168 with InceptionV3 and beam search), and beam search helps consistently. The captions are generic, though, and the model miscounts people and overuses "man". The next step would be attention over the spatial feature map (Show, Attend and Tell) and a comparison with a pretrained captioner such as BLIP.</p>
+
+<h2>AI Use Disclosure</h2>
+<p class="ni disc">I used Claude (Anthropic, Claude Code, Opus 5.5) to write the notebook code, to help fix setup problems on Kaggle, to assist with tagging the error types from the printed captions, and to draft the text of this report from my notebook's results. I ran the notebook myself on a Kaggle T4 GPU. The code cells, the Introduction/Analysis/Conclusion of the notebook and the wording of this report were generated or substantially assisted by AI. I verified the content by reading every notebook cell and checking each number in this report against the notebook output. All experiments, results and analysis in this report were produced and checked by me, and I take full responsibility for this work.</p>
+
+<h2>References</h2>
+<p class="ref">[1] M. Hodosh, P. Young and J. Hockenmaier, "Framing image description as a ranking task," <i>JAIR</i>, vol. 47, pp. 853–899, 2013.</p>
+<p class="ref">[2] O. Vinyals, A. Toshev, S. Bengio and D. Erhan, "Show and tell: A neural image caption generator," in <i>Proc. CVPR</i>, 2015.</p>
+<p class="ref">[3] M. Tanti, A. Gatt and K. Camilleri, "Where to put the image in an image caption generator," <i>Natural Language Engineering</i>, vol. 24, no. 3, 2018.</p>
+<p class="ref">[4] C. Szegedy et al., "Rethinking the Inception architecture," <i>CVPR</i>, 2016; K. He et al., "Deep residual learning," <i>CVPR</i>, 2016.</p>
+<p class="ref">[5] K. Papineni et al., "BLEU: a method for automatic evaluation of machine translation," in <i>Proc. ACL</i>, 2002.</p>
+
+</div></body></html>
