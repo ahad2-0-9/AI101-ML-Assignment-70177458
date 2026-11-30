@@ -1,0 +1,94 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>A1 Report</title><style>
+@page { size: A4; margin: 17mm 15mm 18mm 15mm; }
+body { font-family: "Times New Roman", Times, serif; font-size: 10pt; line-height: 1.17; margin: 0; color: #000; }
+h1 { font-size: 21pt; font-weight: normal; text-align: center; margin: 0 0 5px; line-height: 1.12; }
+.auth { text-align: center; font-size: 10pt; margin-bottom: 10px; }
+.auth i { font-size: 9pt; }
+.cols { column-count: 2; column-gap: 6mm; text-align: justify; hyphens: auto; }
+h2 { font-size: 10pt; font-variant: small-caps; text-align: center; font-weight: normal; margin: 8px 0 3px; break-after: avoid; }
+h3 { font-size: 10pt; font-style: italic; font-weight: normal; margin: 5px 0 2px; break-after: avoid; }
+p { margin: 0 0 3px; text-indent: 1em; }
+p.ni { text-indent: 0; }
+table { border-collapse: collapse; margin: 3px auto 6px; font-size: 7.8pt; break-inside: avoid; width: 100%; }
+caption { font-size: 7.8pt; font-variant: small-caps; margin-bottom: 2px; }
+th, td { padding: 0.5px 3px; text-align: left; vertical-align: top; }
+thead tr { border-top: 1.2px solid #000; border-bottom: 0.6px solid #000; }
+tbody tr:last-child { border-bottom: 1.2px solid #000; }
+td.n, th.n { text-align: right; }
+figure { margin: 4px 0 6px; text-align: center; break-inside: avoid; }
+figure img { width: 100%; }
+figure img.half { width: 78%; }
+figcaption { font-size: 7.8pt; text-align: left; margin-top: 1px; }
+.ref { font-size: 7.8pt; text-indent: -1.6em; padding-left: 1.6em; margin-bottom: 1px; }
+.disc { font-size: 8.6pt; }
+</style></head><body>
+<h1>A1 — Breast Cancer Diagnosis from Cell-Nucleus Measurements</h1>
+<div class="auth">Ahad Ahmed &nbsp;·&nbsp; Roll No. 70177458 &nbsp;·&nbsp; Section B<br>
+<i>AI-101 Introduction to Artificial Intelligence, Department of Intelligent Systems, The University of Lahore<br>
+GitHub: https://github.com/ahad2-0-9/AI101-ML-Assignment-70177458</i></div>
+<div class="cols">
+<h2>I. Introduction</h2>
+<p>Breast cancer is the most common cancer among women, and catching it early makes a big difference to treatment. One cheap test is a fine-needle aspirate: a small sample is taken from the lump, the cells are photographed, and software measures the cell nuclei. In this task I used those measurements to train classifiers that decide whether a lump is malignant or benign. I compared Logistic Regression, an RBF-kernel SVM and a Random Forest, and then looked at how moving the decision threshold changes the number of missed cancers. All three models reached a test ROC-AUC of at least 0.99; the SVM was selected by cross-validation, and lowering its threshold to 0.40 lifted malignant recall from 0.929 to 0.952 for the cost of one false alarm.</p>
+
+<h2>II. Problem Statement</h2>
+<p>The input <i>X</i> is a vector of 30 real-valued features describing the cell nuclei of one sample, and the output <i>y</i> is 1 for malignant and 0 for benign. This is supervised binary classification. Because a missed cancer (false negative) is far more costly than a false alarm, the main metrics are recall and F1 for the malignant class, together with ROC-AUC. The classes are also unequal (about 37% malignant), so plain accuracy can hide mistakes on the class that matters.</p>
+
+<h2>III. Dataset Used</h2>
+<p>I used the Breast Cancer Wisconsin (Diagnostic) dataset from the UCI repository [1] (CC BY 4.0), loaded through scikit-learn [2]. For ten nucleus properties (radius, texture, perimeter, area, smoothness, compactness, concavity, concave points, symmetry and fractal dimension) it gives the mean, the standard error and the "worst" (largest) value, which makes 30 features. One thing to watch: scikit-learn stores malignant as 0, so I flipped the target so that malignant is the positive class. There were no missing values, so the only preprocessing was standardisation, done inside a pipeline.</p>
+
+<h2>IV. Dataset Statistics</h2>
+<p>Table I summarises the data. The correlation heat-map in my notebook showed 21 feature pairs with |r| &gt; 0.9, mostly radius, perimeter and area, which all describe size.</p>
+<table><caption>Table I<br>Dataset statistics</caption>
+<thead><tr><th>Property</th><th>Value</th></tr></thead>
+<tbody>
+<tr><td>Samples</td><td>569</td></tr>
+<tr><td>Features</td><td>30 numeric (no categorical or text)</td></tr>
+<tr><td>Classes</td><td>212 malignant (37.3%), 357 benign</td></tr>
+<tr><td>Missing values</td><td>0</td></tr>
+<tr><td>Highly correlated pairs</td><td>21 with |r| &gt; 0.9</td></tr>
+<tr><td>Train / test</td><td>455 / 114 (stratified)</td></tr>
+</tbody></table>
+<figure><img class="half" src="../../figures/A1_class_distribution.png"><figcaption>Fig. 1. Class distribution of the full dataset.</figcaption></figure>
+
+<h2>V. Methodology</h2>
+<h3>A. Learning Setting</h3>
+<p>I trained three supervised classifiers. Logistic Regression is the baseline: it is simple, gives calibrated probabilities (useful for the threshold study) and its coefficients can be read directly. The RBF-SVM can draw a curved boundary and usually works well on small, scaled datasets. The Random Forest does not need scaling, copes with correlated features and gives feature importances.</p>
+<h3>B. Data Split Approach</h3>
+<p>I used a stratified 80/20 train/test split with seed 42, so both parts keep the 37/63 class ratio. Hyperparameters were tuned with 5-fold stratified cross-validation on the training set only, scored by F1. The scaler sits inside a scikit-learn Pipeline, so it is refitted on each training fold and never sees validation or test data. The test set was used once, at the end. The threshold for the threshold study was also chosen from cross-validated training predictions, not from the test set.</p>
+<h3>C. Parameter Settings</h3>
+<table><caption>Table II<br>Hyperparameter search (5-fold CV, F1)</caption>
+<thead><tr><th>Model</th><th>Search range</th><th>Chosen</th></tr></thead>
+<tbody>
+<tr><td>LogReg</td><td>C ∈ {0.01, 0.1, 1, 10, 100}; class weight none / balanced</td><td>C = 0.1, balanced</td></tr>
+<tr><td>SVM-RBF</td><td>C ∈ {0.1, 1, 10, 100}; γ ∈ {scale, 0.001, 0.01, 0.1}</td><td>C = 10, γ = scale</td></tr>
+<tr><td>Random Forest</td><td>trees ∈ {200, 500}; depth ∈ {None, 6, 10}; min leaf ∈ {1, 3}</td><td>200, depth 6, leaf 1</td></tr>
+</tbody></table>
+
+<h2>VI. Results and Analysis</h2>
+<h3>A. Results</h3>
+<p>Table III gives the cross-validation F1 and the test results. Fig. 2 shows how precision and recall change with the threshold for the SVM.</p>
+<table><caption>Table III<br>CV and test results (malignant = positive)</caption>
+<thead><tr><th>Model</th><th class="n">CV F1</th><th class="n">Acc.</th><th class="n">Prec.</th><th class="n">Recall</th><th class="n">F1</th><th class="n">AUC</th><th class="n">FN</th></tr></thead>
+<tbody>
+<tr><td>LogReg</td><td class="n">.967±.011</td><td class="n">.991</td><td class="n">1.00</td><td class="n">.976</td><td class="n">.988</td><td class="n">.998</td><td class="n">1</td></tr>
+<tr><td><b>SVM-RBF</b></td><td class="n"><b>.967±.011</b></td><td class="n">.974</td><td class="n">1.00</td><td class="n">.929</td><td class="n">.963</td><td class="n">.993</td><td class="n">3</td></tr>
+<tr><td>Random Forest</td><td class="n">.952±.028</td><td class="n">.965</td><td class="n">1.00</td><td class="n">.905</td><td class="n">.950</td><td class="n">.995</td><td class="n">4</td></tr>
+</tbody></table>
+<figure><img src="../../figures/A1_threshold_study.png"><figcaption>Fig. 2. Precision and recall against the decision threshold for the SVM (cross-validated predictions on the training set).</figcaption></figure>
+<h3>B. Analysis</h3>
+<p><i>Which model is best, and why accuracy misleads.</i> The SVM had the highest mean CV F1 (0.9674 against 0.9671 for Logistic Regression), so it was the model I selected before touching the test set. On the test set Logistic Regression actually did better, missing 1 cancer against 3 for the SVM. With only 42 malignant test cases, one patient moves recall by about 0.024, so the two models are really very close, and I did not want to switch models based on the test set. Accuracy is a poor guide here: a model that calls every lump benign already scores about 63%, and the SVM's 97.4% accuracy still hides 3 missed cancers.</p>
+<p><i>Effect of lowering the threshold.</i> On the training folds, a threshold of 0.50 already gave recall 0.965, so the CV-chosen threshold stayed at 0.50. On the test set that only gave 0.929, which shows the CV estimate was a bit optimistic. Lowering the threshold trades false negatives for false positives: at 0.40 the SVM missed 2 cancers and raised 1 false alarm (recall 0.952, precision 0.976); at 0.20 it missed 1 but raised 5 false alarms; at 0.10 it raised 9. For screening I think 0.40 is the sensible choice, because it reaches recall 0.95 for one extra biopsy.</p>
+<p><i>Important features.</i> Both models point to the "worst" values. The largest Logistic Regression coefficients were worst texture, worst radius, radius error and worst perimeter, while the Random Forest ranked worst perimeter, worst area, worst concave points and worst radius highest. In plain terms, malignant cells are larger and more irregular. When I dropped all six perimeter and area columns (30 → 24 features) the test results did not change (F1 0.963, ROC-AUC 0.993 → 0.992) and CV F1 was 0.962 ± 0.012, so those columns were repeating what radius already says.</p>
+<p><i>Limitations.</i> The test set is small, so differences of one or two patients decide the ranking, and all samples come from a single hospital.</p>
+
+<h2>VII. Conclusion</h2>
+<p>Simple models separate malignant from benign samples very well (ROC-AUC ≥ 0.99), but the real decision is the threshold, since accuracy hides missed cancers. A threshold of 0.40 got recall to 0.95 at the cost of one false alarm. Next time I would use repeated cross-validation to compare the SVM and Logistic Regression more reliably.</p>
+
+<h2>AI Use Disclosure</h2>
+<p class="ni disc">I used Claude (Anthropic, Claude Code, Opus 5.5) to write the notebook code, to run the notebook on my laptop, and to draft the text of this report from my notebook's results. The code cells, the Introduction/Analysis/Conclusion of the notebook and the wording of this report were generated or substantially assisted by AI. I verified the content by reading every notebook cell and checking each number in this report against the notebook output. All experiments, results and analysis in this report were produced and checked by me, and I take full responsibility for this work.</p>
+
+<h2>References</h2>
+<p class="ref">[1] W. Wolberg, O. Mangasarian, N. Street and W. Street, "Breast Cancer Wisconsin (Diagnostic)," UCI Machine Learning Repository, 1995, doi:10.24432/C5DW2B.</p>
+<p class="ref">[2] F. Pedregosa et al., "Scikit-learn: Machine learning in Python," <i>JMLR</i>, vol. 12, pp. 2825–2830, 2011.</p>
+
+</div></body></html>
