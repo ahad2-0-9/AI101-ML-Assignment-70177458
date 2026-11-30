@@ -1,0 +1,100 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>C2 Report</title><style>
+@page { size: A4; margin: 17mm 15mm 18mm 15mm; }
+body { font-family: "Times New Roman", Times, serif; font-size: 10pt; line-height: 1.17; margin: 0; color: #000; }
+h1 { font-size: 21pt; font-weight: normal; text-align: center; margin: 0 0 5px; line-height: 1.12; }
+.auth { text-align: center; font-size: 10pt; margin-bottom: 10px; }
+.auth i { font-size: 9pt; }
+.cols { column-count: 2; column-gap: 6mm; text-align: justify; hyphens: auto; }
+h2 { font-size: 10pt; font-variant: small-caps; text-align: center; font-weight: normal; margin: 8px 0 3px; break-after: avoid; }
+h3 { font-size: 10pt; font-style: italic; font-weight: normal; margin: 5px 0 2px; break-after: avoid; }
+p { margin: 0 0 3px; text-indent: 1em; }
+p.ni { text-indent: 0; }
+table { border-collapse: collapse; margin: 3px auto 6px; font-size: 7.8pt; break-inside: avoid; width: 100%; }
+caption { font-size: 7.8pt; font-variant: small-caps; margin-bottom: 2px; }
+th, td { padding: 0.5px 3px; text-align: left; vertical-align: top; }
+thead tr { border-top: 1.2px solid #000; border-bottom: 0.6px solid #000; }
+tbody tr:last-child { border-bottom: 1.2px solid #000; }
+td.n, th.n { text-align: right; }
+figure { margin: 4px 0 6px; text-align: center; break-inside: avoid; }
+figure img { width: 100%; }
+figure img.half { width: 78%; }
+figcaption { font-size: 7.8pt; text-align: left; margin-top: 1px; }
+.ref { font-size: 7.8pt; text-indent: -1.6em; padding-left: 1.6em; margin-bottom: 1px; }
+.disc { font-size: 8.6pt; }
+</style></head><body>
+<h1>C2 — Abstractive Summarisation of BBC News Articles</h1>
+<div class="auth">Ahad Ahmed &nbsp;·&nbsp; Roll No. 70177458 &nbsp;·&nbsp; Section B<br>
+<i>AI-101 Introduction to Artificial Intelligence, Department of Intelligent Systems, The University of Lahore<br>
+GitHub: https://github.com/ahad2-0-9/AI101-ML-Assignment-70177458</i></div>
+<div class="cols">
+<h2>I. Introduction</h2>
+<p>News readers often only see a headline and a one-line teaser, so writing a short, faithful summary of an article is a useful task. XSum, a collection of BBC articles, is one of the hardest summarisation benchmarks because its summaries are written in new words rather than copied from the article. In this task I compared three approaches on XSum: a Lead-1 baseline that simply takes the first sentence, an LSTM encoder–decoder with attention that I trained from scratch, and a pretrained t5-small model that I fine-tuned. t5-small won clearly (ROUGE-1/2/L 30.9 / 9.5 / 24.0, against 21.3 / 4.7 / 17.6 for the LSTM and 16.2 / 1.6 / 11.9 for Lead-1). When I read its summaries, however, most of them contained facts that are not in the article.</p>
+
+<h2>II. Problem Statement</h2>
+<p>The input <i>X</i> is a BBC news article and the output <i>y</i> is a single-sentence abstractive summary, generated token by token. This is supervised sequence-to-sequence learning (text to text), evaluated with ROUGE-1, ROUGE-2 and ROUGE-L F1 on held-out articles. The constraints are long inputs (many articles are longer than the models can read), a free GPU, and the abstractive nature of the reference summaries.</p>
+
+<h2>III. Dataset Used</h2>
+<p>I used XSum (Extreme Summarisation) [1] from Hugging Face (EdinburghNLP/xsum). It contains 226,711 BBC articles from 2010–2017, each paired with the one-sentence introduction that BBC journalists wrote for it. When the dataset was built, that introductory sentence was removed from the article and used as the summary. Following the task, I sampled 20,000 training, 1,000 validation and 1,000 test articles from the official splits with seed 42. For the LSTM I used the t5-small tokenizer only to cut text into sub-word pieces (none of T5's weights were used) and truncated articles to 400 tokens and summaries to 40.</p>
+
+<h2>IV. Dataset Statistics</h2>
+<p>Table I summarises the sample. Articles are long and summaries short (Fig. 1). The summaries are highly abstractive: 83.2% of the word pairs in a summary do not appear anywhere in its article.</p>
+<table><caption>Table I<br>Dataset statistics (training sample)</caption>
+<thead><tr><th>Property</th><th>Value</th></tr></thead>
+<tbody>
+<tr><td>Official splits</td><td>204,045 / 11,332 / 11,334</td></tr>
+<tr><td>Used</td><td>20,000 / 1,000 / 1,000 (seed 42)</td></tr>
+<tr><td>Article length (words)</td><td>mean 370, median 295, 95th pct. 920</td></tr>
+<tr><td>Summary length (words)</td><td>mean 21.1, median 21, 95th pct. 29</td></tr>
+<tr><td>Compression ratio</td><td>median 14 : 1</td></tr>
+<tr><td>Novel bigrams in summaries</td><td>83.2%</td></tr>
+<tr><td>Articles over 400 tokens</td><td>51.4% (truncated for Model 1)</td></tr>
+</tbody></table>
+<figure><img src="../../figures/C2_lengths.png"><figcaption>Fig. 1. Article lengths (left, with Model 1's 400-token cut marked) and summary lengths (right).</figcaption></figure>
+
+<h2>V. Methodology</h2>
+<h3>A. Learning Setting</h3>
+<p>Lead-1 takes the first sentence of the article as the summary and needs no training. Model 1 is my own encoder–decoder: a bidirectional LSTM reads the article, Bahdanau attention lets the decoder focus on relevant parts at each step, and an LSTM decoder writes the summary with teacher forcing during training and greedy decoding at test time. Model 2 is t5-small, a 60M-parameter Transformer pretrained on a large text corpus, which I fine-tuned on the 20,000 articles with the input prefix "summarize: ". At test time it uses beam search with no_repeat_ngram_size = 3, which forbids repeating any three-word phrase.</p>
+<h3>B. Data Split Approach</h3>
+<p>The three sets come from XSum's official train, validation and test splits, so no article appears in two of them. The validation set was used for Model 1's early stopping and for monitoring t5's loss, and the 1,000 test articles were used once for the final ROUGE scores.</p>
+<h3>C. Parameter Settings</h3>
+<table><caption>Table II<br>Model settings</caption>
+<thead><tr><th>Setting</th><th>Model 1 (LSTM)</th><th>Model 2 (t5-small)</th></tr></thead>
+<tbody>
+<tr><td>Size</td><td>emb 256, hidden 256; 43.7 M params</td><td>≈ 60 M params (pretrained)</td></tr>
+<tr><td>Input / output</td><td>400 / 40 tokens</td><td>512 / 64 tokens</td></tr>
+<tr><td>Optimiser</td><td>Adam, lr 0.001, batch 32, dropout 0.3, fp16</td><td>AdamW, lr 3e-4, batch 16, fp32</td></tr>
+<tr><td>Epochs</td><td>max 10, patience 2; best at 6, stopped at 8</td><td>3</td></tr>
+<tr><td>Decoding</td><td>greedy</td><td>beam 4, no-repeat 3-gram</td></tr>
+<tr><td>Time (Kaggle T4)</td><td>19.8 min</td><td>22.3 min</td></tr>
+</tbody></table>
+
+<h2>VI. Results and Analysis</h2>
+<h3>A. Results</h3>
+<p>Table III gives ROUGE on the 1,000 test articles (reference summaries average 21.0 words). Fig. 2 shows the training curves.</p>
+<table><caption>Table III<br>Test results (ROUGE F1 × 100)</caption>
+<thead><tr><th>Model</th><th class="n">R-1</th><th class="n">R-2</th><th class="n">R-L</th><th class="n">Length</th></tr></thead>
+<tbody>
+<tr><td>Lead-1 baseline</td><td class="n">16.2</td><td class="n">1.6</td><td class="n">11.9</td><td class="n">20.1</td></tr>
+<tr><td>Model 1: LSTM + attention</td><td class="n">21.3</td><td class="n">4.7</td><td class="n">17.6</td><td class="n">18.8</td></tr>
+<tr><td><b>Model 2: t5-small</b></td><td class="n"><b>30.9</b></td><td class="n"><b>9.5</b></td><td class="n"><b>24.0</b></td><td class="n">18.0</td></tr>
+</tbody></table>
+<figure><img src="../../figures/C2_loss_curves.png"><figcaption>Fig. 2. Loss curves for the LSTM (left; validation loss is lowest at epoch 6) and for t5-small fine-tuning (right).</figcaption></figure>
+<h3>B. Analysis</h3>
+<p><i>Why Lead-1 does poorly on XSum.</i> On datasets such as CNN/DailyMail the opening sentences already summarise the story, so Lead baselines are hard to beat. In XSum the journalist's introductory sentence was taken out of the article and became the summary, so the first sentence left in the article is really the story's second sentence, often a detail or a quote. Together with the 83% novel bigrams, this means copying any sentence scores badly, which is why Lead-1's ROUGE-2 is only 1.6.</p>
+<p><i>Hallucination in Model 2.</i> I read 20 of t5's test summaries next to their articles (the notebook prints the first 400 characters of each). Thirteen contained a fact that contradicts the article, six contained details I could not confirm from the excerpt, and only one was clearly faithful. Typical errors were invented first names when the article only gives a surname ("Scots head coach David Strachan" for Gordon Strachan, "James Surman" for Andrew Surman), wrong places, wrong outcomes ("jailed for four-and-a-half years" when the conviction had been quashed) and wrong parties ("Labour's Chancellor Osborne"). The model has learned XSum's style of one fluent, confident sentence, but not to stay faithful, partly because the reference summaries themselves often contain background facts that are not in the article.</p>
+<p><i>Cost of truncation, and repetition in Model 1.</i> 51.4% of articles are longer than Model 1's 400-token limit, so the end of the story is lost. For t5, cutting the input from 512 to 128 tokens lowered ROUGE-1 from 30.9 to 28.5 and ROUGE-2 from 9.5 to 7.5, a drop of about 20%, so the later parts of an article clearly matter. 30.1% of Model 1's summaries repeat a three-word phrase, against 0.4% for t5 and 0.1% for the references. Model 1 decodes greedily, has no coverage mechanism to remember which parts of the article it has already used, and nothing stops it from repeating a likely phrase. t5's beam search with the no-repeat rule removes this almost completely.</p>
+<p><i>Limitations.</i> I used only 10% of the training data, the hallucination count is based on 20 examples and article excerpts, and ROUGE rewards word overlap rather than factual correctness.</p>
+
+<h2>VII. Conclusion</h2>
+<p>Pretraining makes a large difference: fine-tuned t5-small beats my from-scratch LSTM by about 10 ROUGE-1 points and Lead-1 by about 15. A good ROUGE score did not mean a correct summary, though, since 13 of 20 t5 summaries contradicted the article. With more time I would try a larger model such as bart-base, longer inputs, and an automatic factual-consistency check.</p>
+
+<h2>AI Use Disclosure</h2>
+<p class="ni disc">I used Claude (Anthropic, Claude Code, Opus 5.5) to write the notebook code, to fix errors while running it on Kaggle (a float16 overflow and a reset session), to assist with judging the 20 summaries for hallucination, and to draft the text of this report from my notebook's results. I ran the notebook myself on a Kaggle T4 GPU. The code cells, the Introduction/Analysis/Conclusion of the notebook and the wording of this report were generated or substantially assisted by AI. I verified the content by reading every notebook cell and checking each number in this report against the notebook output. All experiments, results and analysis in this report were produced and checked by me, and I take full responsibility for this work.</p>
+
+<h2>References</h2>
+<p class="ref">[1] S. Narayan, S. B. Cohen and M. Lapata, "Don't give me the details, just the summary! Topic-aware convolutional neural networks for extreme summarization," in <i>Proc. EMNLP</i>, 2018.</p>
+<p class="ref">[2] C. Raffel et al., "Exploring the limits of transfer learning with a unified text-to-text transformer," <i>JMLR</i>, vol. 21, 2020.</p>
+<p class="ref">[3] D. Bahdanau, K. Cho and Y. Bengio, "Neural machine translation by jointly learning to align and translate," in <i>Proc. ICLR</i>, 2015.</p>
+<p class="ref">[4] C.-Y. Lin, "ROUGE: A package for automatic evaluation of summaries," in <i>Text Summarization Branches Out</i>, 2004.</p>
+
+</div></body></html>
