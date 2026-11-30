@@ -18,4 +18,6 @@ The following parts were generated or substantially assisted by AI: all code cel
 
 I verified this content by reading every cell, checking that every number in the text matches the notebook output, and checking the C1 example translations and C2 summaries myself.
 
-<!-- Reports: add one line here if you use AI while writing the reports (e.g. "polishing wording of the Introduction"). If not, write: "The reports themselves were written by me without AI assistance." -->
+## Reports (all nine)
+
+The text of all nine reports (`<Task>/report/70177458_<Task>_Report.pdf`, source in `report/source/`) was drafted by Claude (Anthropic, Claude Code, Opus 5.5) from the numbers and figures produced by my notebooks, and laid out in IEEE two-column format. I reviewed each report and checked its numbers against the notebook outputs. Each report also contains its own AI Use Disclosure section.
