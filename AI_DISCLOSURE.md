@@ -20,4 +20,4 @@ I verified this content by reading every cell, checking that every number in the
 
 ## Reports (all nine)
 
-The text of all nine reports (`<Task>/report/70177458_<Task>_Report.pdf`, source in `report/source/`) was drafted by Claude (Anthropic, Claude Code, Opus 5.5) from the numbers and figures produced by my notebooks, and laid out in IEEE two-column format. I reviewed each report and checked its numbers against the notebook outputs. Each report also contains its own AI Use Disclosure section.
+The nine reports (`<Task>/report/70177458_<Task>_Report.pdf`, source in `report/source/`) were written with AI assistance: Claude (Anthropic, Claude Code, Opus 5.5) produced the draft text and IEEE two-column layout from the results and figures of my notebooks. I reviewed every report, checked each number and figure against my notebook outputs, and approved the final versions. Each report also contains its own AI Use Disclosure section.
