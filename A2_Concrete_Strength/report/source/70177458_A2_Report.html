@@ -1,0 +1,95 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>A2 Report</title><style>
+@page { size: A4; margin: 17mm 15mm 18mm 15mm; }
+body { font-family: "Times New Roman", Times, serif; font-size: 10pt; line-height: 1.17; margin: 0; color: #000; }
+h1 { font-size: 21pt; font-weight: normal; text-align: center; margin: 0 0 5px; line-height: 1.12; }
+.auth { text-align: center; font-size: 10pt; margin-bottom: 10px; }
+.auth i { font-size: 9pt; }
+.cols { column-count: 2; column-gap: 6mm; text-align: justify; hyphens: auto; }
+h2 { font-size: 10pt; font-variant: small-caps; text-align: center; font-weight: normal; margin: 8px 0 3px; break-after: avoid; }
+h3 { font-size: 10pt; font-style: italic; font-weight: normal; margin: 5px 0 2px; break-after: avoid; }
+p { margin: 0 0 3px; text-indent: 1em; }
+p.ni { text-indent: 0; }
+table { border-collapse: collapse; margin: 3px auto 6px; font-size: 7.8pt; break-inside: avoid; width: 100%; }
+caption { font-size: 7.8pt; font-variant: small-caps; margin-bottom: 2px; }
+th, td { padding: 0.5px 3px; text-align: left; vertical-align: top; }
+thead tr { border-top: 1.2px solid #000; border-bottom: 0.6px solid #000; }
+tbody tr:last-child { border-bottom: 1.2px solid #000; }
+td.n, th.n { text-align: right; }
+figure { margin: 4px 0 6px; text-align: center; break-inside: avoid; }
+figure img { width: 100%; }
+figure img.half { width: 78%; }
+figcaption { font-size: 7.8pt; text-align: left; margin-top: 1px; }
+.ref { font-size: 7.8pt; text-indent: -1.6em; padding-left: 1.6em; margin-bottom: 1px; }
+.disc { font-size: 8.6pt; }
+</style></head><body>
+<h1>A2 — Predicting Concrete Compressive Strength</h1>
+<div class="auth">Ahad Ahmed &nbsp;·&nbsp; Roll No. 70177458 &nbsp;·&nbsp; Section B<br>
+<i>AI-101 Introduction to Artificial Intelligence, Department of Intelligent Systems, The University of Lahore<br>
+GitHub: https://github.com/ahad2-0-9/AI101-ML-Assignment-70177458</i></div>
+<div class="cols">
+<h2>I. Introduction</h2>
+<p>On a building site, the strength of concrete is normally checked by crushing test cylinders in a lab, and the standard test needs 28 days. If the strength could be predicted from the mix design, engineers could reject weak mixes much earlier. In this task I predicted compressive strength from the mix recipe and the sample's age. I compared a linear baseline, polynomial Ridge regression, Gradient Boosting and a small neural network (MLP), each with and without two features I added myself: the water/cement ratio and log(age). Gradient Boosting with the engineered features did best, with a test RMSE of 4.12 MPa and R² of 0.943, while plain linear regression only reached R² 0.58.</p>
+
+<h2>II. Problem Statement</h2>
+<p>The input <i>X</i> has 8 numbers: cement, blast-furnace slag, fly ash, water, superplasticiser, coarse aggregate and fine aggregate (all in kg/m³) and age in days. The output <i>y</i> is the compressive strength in MPa. This is supervised regression, measured with RMSE, MAE and R² on a held-out test set. The main difficulty is that strength does not grow in a straight line: it rises quickly in the first days and then levels off.</p>
+
+<h2>III. Dataset Used</h2>
+<p>I used the Concrete Compressive Strength dataset by I-Cheng Yeh from the UCI repository [1] (CC BY 4.0). It has 1,030 laboratory tests with no missing values. I found 25 rows that were exact copies of other rows and removed them before splitting, so that the same mix could not end up in both the training and the test set; 1,005 rows remained. I added two engineered features, water/cement ratio and log(1 + age). These are row-by-row formulas, so they cannot leak information between splits. Scaling was done inside a pipeline.</p>
+
+<h2>IV. Dataset Statistics</h2>
+<p>Table I summarises the data. Age is very skewed (skewness 3.25): most samples were tested at 28 days, but a few are up to a year old. Among the inputs, cement has the strongest correlation with strength (r = 0.50), followed by superplasticiser (0.37) and age (0.33), while water has a negative one (−0.29). Fig. 1 shows the curved relationship with age.</p>
+<table><caption>Table I<br>Dataset statistics</caption>
+<thead><tr><th>Property</th><th>Value</th></tr></thead>
+<tbody>
+<tr><td>Rows</td><td>1,030 → 1,005 after removing 25 duplicates</td></tr>
+<tr><td>Inputs</td><td>8 numeric (+2 engineered)</td></tr>
+<tr><td>Target</td><td>strength, about 2–83 MPa</td></tr>
+<tr><td>Missing values</td><td>0</td></tr>
+<tr><td>Train / test</td><td>804 / 201 (5-fold CV inside train)</td></tr>
+</tbody></table>
+<figure><img src="../../figures/A2_scatter_age_wc.png"><figcaption>Fig. 1. Strength against age (left) and against water/cement ratio (right).</figcaption></figure>
+
+<h2>V. Methodology</h2>
+<h3>A. Learning Setting</h3>
+<p>Linear Regression is the baseline. Polynomial features (degree 2–3) with Ridge let a linear model bend, while the Ridge penalty keeps the many extra terms under control. Gradient Boosting builds small trees one after another, each correcting the previous ones, so it can model plateaus and interactions directly. The MLP is a small neural network that can also learn smooth non-linear shapes. Each model was trained twice: on the 8 raw inputs and on the inputs plus the two engineered features.</p>
+<h3>B. Data Split Approach</h3>
+<p>After removing duplicates I made an 80/20 train/test split with seed 42. Hyperparameters were tuned with 5-fold cross-validation on the training set, scored by RMSE. Scaling and polynomial expansion sit inside pipelines, so they are fitted on the training folds only. The test set was used once at the end.</p>
+<h3>C. Parameter Settings</h3>
+<table><caption>Table II<br>Hyperparameter search (5-fold CV, RMSE)</caption>
+<thead><tr><th>Model</th><th>Search range</th><th>Chosen (engineered)</th></tr></thead>
+<tbody>
+<tr><td>Linear</td><td>none</td><td>none</td></tr>
+<tr><td>Poly + Ridge</td><td>degree ∈ {2, 3}; α ∈ {0.01, 0.1, 1, 10, 100}</td><td>degree 3, α = 0.1</td></tr>
+<tr><td>Grad. Boosting</td><td>trees ∈ {300, 600}; depth ∈ {3, 4, 5}; lr ∈ {0.05, 0.1}</td><td>600 trees, depth 4, lr 0.05</td></tr>
+<tr><td>MLP</td><td>layers ∈ {(64), (64,32), (128,64)}; α ∈ {1e-4, 1e-3, 1e-2}; early stop.</td><td>(128, 64), α = 0.01</td></tr>
+</tbody></table>
+
+<h2>VI. Results and Analysis</h2>
+<h3>A. Results</h3>
+<p>Table III shows CV and test results for every model and feature set, and Fig. 2 shows the best model's predictions on the test set.</p>
+<table><caption>Table III<br>CV RMSE and test results (raw / engineered features)</caption>
+<thead><tr><th>Model</th><th class="n">CV RMSE eng.</th><th class="n">MAE eng.</th><th class="n">RMSE raw</th><th class="n">RMSE eng.</th><th class="n">R² raw</th><th class="n">R² eng.</th></tr></thead>
+<tbody>
+<tr><td>Linear</td><td class="n">6.83±.17</td><td class="n">5.75</td><td class="n">11.19</td><td class="n">7.44</td><td class="n">.580</td><td class="n">.814</td></tr>
+<tr><td>Poly+Ridge</td><td class="n">5.22±.52</td><td class="n">3.82</td><td class="n">6.52</td><td class="n">5.48</td><td class="n">.858</td><td class="n">.899</td></tr>
+<tr><td>MLP</td><td class="n">5.35±.37</td><td class="n">3.26</td><td class="n">6.08</td><td class="n">4.69</td><td class="n">.876</td><td class="n">.926</td></tr>
+<tr><td><b>Grad. Boost.</b></td><td class="n"><b>4.39±.37</b></td><td class="n"><b>2.65</b></td><td class="n">4.21</td><td class="n"><b>4.12</b></td><td class="n">.941</td><td class="n"><b>.943</b></td></tr>
+</tbody></table>
+<figure><img src="../../figures/A2_pred_vs_actual_residuals.png"><figcaption>Fig. 2. Gradient Boosting (engineered features): predicted against actual strength (left) and residuals (right) on the test set.</figcaption></figure>
+<h3>B. Analysis</h3>
+<p><i>Why the linear baseline under-performs.</i> Linear regression assumes that strength is a straight-line, additive function of the inputs. That assumption is broken in two ways here. First, strength climbs quickly over the first few weeks and then flattens (Fig. 1), which a straight line cannot follow. Second, water matters relative to cement, which is a ratio, not a sum. As a result the linear model has the largest CV error (10.2 MPa on raw features) and its errors are biased at both ends of the age range: its MAE is 10.5 MPa for samples up to 7 days and 9.8 MPa for samples older than 28 days, against 7.3 MPa in between.</p>
+<p><i>Did the engineered features help every model?</i> They helped all four, but by very different amounts. Linear regression jumped from R² 0.580 to 0.814, Poly+Ridge went from 0.858 to 0.899, the MLP from 0.876 to 0.926, and Gradient Boosting barely moved (0.941 to 0.943). log(age) gives the linear models the curve they cannot build themselves, and the water/cement ratio gives them the interaction. Trees can already split on age and combine water and cement through successive splits, so the new features add little for them.</p>
+<p><i>Where the largest errors are, and what the importances say.</i> For Gradient Boosting the error is highest for 8–28-day samples (MAE 3.34 MPa) and lowest for samples older than 28 days (1.66 MPa). The five biggest single errors are all under-predictions of unusually strong mixes; for example a 28-day mix measured at 81.8 MPa was predicted at 56.0 MPa. Such high strengths are rare in the training data, so the model is pulled towards typical values. The most important features in Gradient Boosting are the water/cement ratio (about 0.33 of the total importance) and age plus log(age) (about 0.39 together), followed by slag and superplasticiser. For an engineer this matches the classic rule that less water per unit of cement and longer curing give stronger concrete.</p>
+<p><i>Limitations.</i> About a thousand mixes from one study, so the model may not transfer to other materials or labs.</p>
+
+<h2>VII. Conclusion</h2>
+<p>Concrete strength depends non-linearly on age and on the water/cement ratio, so Gradient Boosting (R² 0.943) clearly beats a linear model (R² 0.58). Good engineered features close much of that gap for the simpler models. I would next try monotonic constraints, since strength should never decrease with age, and test the model on data from another lab.</p>
+
+<h2>AI Use Disclosure</h2>
+<p class="ni disc">I used Claude (Anthropic, Claude Code, Opus 5.5) to write the notebook code, to download the dataset and run the notebook on my laptop, to suggest removing duplicate rows before splitting, and to draft the text of this report from my notebook's results. The code cells, the Introduction/Analysis/Conclusion of the notebook and the wording of this report were generated or substantially assisted by AI. I verified the content by reading every notebook cell and checking each number in this report against the notebook output. All experiments, results and analysis in this report were produced and checked by me, and I take full responsibility for this work.</p>
+
+<h2>References</h2>
+<p class="ref">[1] I-C. Yeh, "Modeling of strength of high-performance concrete using artificial neural networks," <i>Cement and Concrete Research</i>, vol. 28, no. 12, 1998. UCI ML Repository, doi:10.24432/C5PK67.</p>
+<p class="ref">[2] F. Pedregosa et al., "Scikit-learn: Machine learning in Python," <i>JMLR</i>, vol. 12, pp. 2825–2830, 2011.</p>
+
+</div></body></html>
