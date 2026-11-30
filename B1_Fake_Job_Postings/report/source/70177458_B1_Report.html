@@ -1,0 +1,96 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>B1 Report</title><style>
+@page { size: A4; margin: 17mm 15mm 18mm 15mm; }
+body { font-family: "Times New Roman", Times, serif; font-size: 10pt; line-height: 1.17; margin: 0; color: #000; }
+h1 { font-size: 21pt; font-weight: normal; text-align: center; margin: 0 0 5px; line-height: 1.12; }
+.auth { text-align: center; font-size: 10pt; margin-bottom: 10px; }
+.auth i { font-size: 9pt; }
+.cols { column-count: 2; column-gap: 6mm; text-align: justify; hyphens: auto; }
+h2 { font-size: 10pt; font-variant: small-caps; text-align: center; font-weight: normal; margin: 8px 0 3px; break-after: avoid; }
+h3 { font-size: 10pt; font-style: italic; font-weight: normal; margin: 5px 0 2px; break-after: avoid; }
+p { margin: 0 0 3px; text-indent: 1em; }
+p.ni { text-indent: 0; }
+table { border-collapse: collapse; margin: 3px auto 6px; font-size: 7.8pt; break-inside: avoid; width: 100%; }
+caption { font-size: 7.8pt; font-variant: small-caps; margin-bottom: 2px; }
+th, td { padding: 0.5px 3px; text-align: left; vertical-align: top; }
+thead tr { border-top: 1.2px solid #000; border-bottom: 0.6px solid #000; }
+tbody tr:last-child { border-bottom: 1.2px solid #000; }
+td.n, th.n { text-align: right; }
+figure { margin: 4px 0 6px; text-align: center; break-inside: avoid; }
+figure img { width: 100%; }
+figure img.half { width: 78%; }
+figcaption { font-size: 7.8pt; text-align: left; margin-top: 1px; }
+.ref { font-size: 7.8pt; text-indent: -1.6em; padding-left: 1.6em; margin-bottom: 1px; }
+.disc { font-size: 8.6pt; }
+</style></head><body>
+<h1>B1 — Detecting Fraudulent Job Postings from Text and Metadata</h1>
+<div class="auth">Ahad Ahmed &nbsp;·&nbsp; Roll No. 70177458 &nbsp;·&nbsp; Section B<br>
+<i>AI-101 Introduction to Artificial Intelligence, Department of Intelligent Systems, The University of Lahore<br>
+GitHub: https://github.com/ahad2-0-9/AI101-ML-Assignment-70177458</i></div>
+<div class="cols">
+<h2>I. Introduction</h2>
+<p>Fake job adverts are a real problem for job seekers: scammers use them to collect personal details or ask for "training fees". Job boards cannot check every post by hand, so an automatic filter that flags suspicious ads would help. In this task I built such a filter from the text of the advert plus its structured details (employment type, industry, whether it has a company logo, and so on). The hard part is that fake ads are rare, so I had to be careful with the metrics and with class imbalance. I compared Logistic Regression, a linear SVM and LightGBM, and ran an ablation over the feature groups. The linear SVM, chosen on the validation set, reached an F1 of 0.862 for the fraud class and a PR-AUC of 0.946 on the test set.</p>
+
+<h2>II. Problem Statement</h2>
+<p>Each input <i>X</i> is one job advert made of free-text fields (title, company profile, description, requirements, benefits), categorical fields and binary flags. The output <i>y</i> is 1 if the advert is fraudulent and 0 if it is real. This is supervised binary classification with severe class imbalance: only 4.8% of adverts are fake. The success metrics are F1 for the fraud class and PR-AUC, because a model that ignores fraud can still look accurate.</p>
+
+<h2>III. Dataset Used</h2>
+<p>I used the Employment Scam Aegean Dataset (EMSCAD) [1], published on Kaggle as "Real or Fake Job Posting Prediction". It has 17,880 adverts collected from a real job board between 2012 and 2014, labelled by the platform's staff. Many fields are missing, so I added a 0/1 "missing" flag for six of them (company profile, description, requirements, benefits, salary range, department), because a missing company profile can itself be a warning sign. I joined the five text fields into one text, decoded leftover HTML codes such as &amp;amp;, and lowercased it. I also added text length and word count, and took the country from the location field. Every fitted step (scaler, one-hot encoder, TF-IDF) is inside one ColumnTransformer so it only learns from the training split.</p>
+
+<h2>IV. Dataset Statistics</h2>
+<p>Table I gives the main numbers. Missing values are a big feature of this data: 84% of adverts have no salary range and 18.5% have no company profile. Fig. 1 shows that adverts without a company logo are fake far more often.</p>
+<table><caption>Table I<br>Dataset statistics</caption>
+<thead><tr><th>Property</th><th>Value</th></tr></thead>
+<tbody>
+<tr><td>Adverts</td><td>17,880 (866 fake = 4.84%)</td></tr>
+<tr><td>Raw inputs</td><td>5 text, 6 categorical, 3 binary</td></tr>
+<tr><td>Missing (examples)</td><td>salary 84.0%, dept. 64.6%, company profile 18.5%</td></tr>
+<tr><td>Features after encoding</td><td>20,170 (TF-IDF 20k + one-hot + numeric)</td></tr>
+<tr><td>Train / val / test</td><td>12,516 / 2,682 / 2,682 (606 / 130 / 130 fake)</td></tr>
+</tbody></table>
+<figure><img src="../../figures/B1_fraud_rates.png"><figcaption>Fig. 1. Fraud rate by has_company_logo (left) and by employment type (right).</figcaption></figure>
+
+<h2>V. Methodology</h2>
+<h3>A. Learning Setting</h3>
+<p>Logistic Regression and a linear SVM are fast and work well on large sparse TF-IDF matrices, and the logistic coefficients show which words point to fraud. LightGBM is a gradient-boosted tree model that can pick up combinations such as "no logo and no company profile" that a linear model cannot express. All three use class weights so that a missed fraud costs more than a false alarm. I chose class weights instead of oversampling to avoid creating duplicate rows.</p>
+<h3>B. Data Split Approach</h3>
+<p>I used a stratified 70/15/15 train/validation/test split with seed 42, so each part keeps the 4.8% fraud rate. Hyperparameters were chosen by PR-AUC on the validation set, and the best model was also picked on validation. For each model I then set the decision threshold to the value that maximised fraud F1 on the validation set. The test set was only used for the final numbers.</p>
+<h3>C. Parameter Settings</h3>
+<table><caption>Table II<br>Hyperparameters (chosen on validation PR-AUC)</caption>
+<thead><tr><th>Model</th><th>Search range</th><th>Chosen</th></tr></thead>
+<tbody>
+<tr><td>LogReg</td><td>C ∈ {0.1, 1, 10, 100}, balanced</td><td>C = 100, thr. 0.683</td></tr>
+<tr><td>Linear SVM</td><td>C ∈ {0.01, 0.1, 1, 10}, balanced</td><td>C = 1, thr. 0.154 (score)</td></tr>
+<tr><td>LightGBM</td><td>lr ∈ {0.05, 0.1}, leaves ∈ {31, 63}; 500 trees, scale_pos_weight ≈ 19.7</td><td>lr 0.1, 63 leaves, thr. 0.056</td></tr>
+<tr><td>TF-IDF</td><td colspan="2">word 1–2-grams, 20,000 features, min_df 2, sublinear tf, English stop words</td></tr>
+</tbody></table>
+
+<h2>VI. Results and Analysis</h2>
+<h3>A. Results</h3>
+<p>Table III compares the three models on the test set, and Fig. 2 shows their precision–recall curves.</p>
+<table><caption>Table III<br>Test results (fraud = positive class)</caption>
+<thead><tr><th>Model</th><th class="n">Prec.</th><th class="n">Recall</th><th class="n">F1</th><th class="n">PR-AUC</th><th class="n">ROC</th><th class="n">TP</th><th class="n">FP</th><th class="n">FN</th></tr></thead>
+<tbody>
+<tr><td>LogReg</td><td class="n">.893</td><td class="n">.831</td><td class="n">.861</td><td class="n">.946</td><td class="n">.991</td><td class="n">108</td><td class="n">13</td><td class="n">22</td></tr>
+<tr><td><b>Linear SVM</b></td><td class="n">.914</td><td class="n">.815</td><td class="n"><b>.862</b></td><td class="n"><b>.946</b></td><td class="n">.991</td><td class="n">106</td><td class="n">10</td><td class="n">24</td></tr>
+<tr><td>LightGBM</td><td class="n">.922</td><td class="n">.823</td><td class="n">.870</td><td class="n">.954</td><td class="n">.995</td><td class="n">107</td><td class="n">9</td><td class="n">23</td></tr>
+</tbody></table>
+<figure><img class="half" src="../../figures/B1_pr_curves.png"><figcaption>Fig. 2. Precision–recall curves on the test set. The dotted line is the no-skill level (4.8%).</figcaption></figure>
+<h3>B. Analysis</h3>
+<p><i>Why accuracy is a poor metric.</i> A model that always answers "real" gets 95.16% accuracy and catches no fraud at all. All three of my models score 98.7–98.8% accuracy, only about 3.5 points above that useless baseline, so accuracy hardly separates them. F1 and PR-AUC focus on the fraud class and show the real differences.</p>
+<p><i>Model choice.</i> The linear SVM had the best validation PR-AUC (0.961), so it is my selected model. On the test set LightGBM came out slightly ahead (F1 0.870 against 0.862). That is a difference of about one advert out of 130 frauds, so I kept the validation choice rather than picking a model by its test score.</p>
+<p><i>Does combining text and structured features help?</i> With the linear SVM, structured features alone gave F1 0.500 and PR-AUC 0.414, text alone gave 0.859 and 0.930, and both together gave 0.862 and 0.946. So the text does almost all the work, and the structured features add a little, mostly through precision. The tree model uses the structured side much more: in LightGBM, company_profile_missing is by far the most important feature, and has_company_logo is also in the top 15.</p>
+<p><i>Fraud words and false positives.</i> The strongest fraud signals in Logistic Regression were words like <i>money</i>, <i>earn</i>, <i>link</i>, <i>timejob</i>, <i>high school</i> and <i>sales executive</i>, which fit typical "easy money" scams. Some top signals are company names (<i>accion</i>, <i>aptitude staffing</i>), so the model partly memorises known scam companies, and that will not carry over to new scammers. The linear SVM raised 10 false alarms. The ones I looked at all had no company logo and no company profile; two of them contain raw Word/CSS formatting code pasted into the description, and others are short informal ads such as "accounting clerk $15/hr" or "hiring immediately". These look suspicious for the same reasons real scams do.</p>
+<p><i>Limitations.</i> There are only 130 fake adverts in the test set, so F1 moves by about 0.01 per advert, and the data is from 2012–2014, while scam wording changes over time.</p>
+
+<h2>VII. Conclusion</h2>
+<p>A linear model on TF-IDF and structured features finds about 82% of fake adverts with 91% precision, even though only 4.8% of the data is fake. Text is the strongest signal, and a missing company profile is the strongest structured clue. Next I would remove company names from the text to reduce memorisation and try sentence embeddings.</p>
+
+<h2>AI Use Disclosure</h2>
+<p class="ni disc">I used Claude (Anthropic, Claude Code, Opus 5.5) to write the notebook code, to run the notebook on my laptop, to fix problems found while running it (choosing the model on validation instead of test, cleaning HTML codes in the text), and to draft the text of this report from my notebook's results. The code cells, the Introduction/Analysis/Conclusion of the notebook and the wording of this report were generated or substantially assisted by AI. I verified the content by reading every notebook cell and checking each number in this report against the notebook output. All experiments, results and analysis in this report were produced and checked by me, and I take full responsibility for this work.</p>
+
+<h2>References</h2>
+<p class="ref">[1] S. Vidros, C. Kolias, G. Kambourakis and L. Akoglu, "Automatic detection of online recruitment frauds," <i>Future Internet</i>, vol. 9, no. 1, 2017. Kaggle: shivamb/real-or-fake-fake-jobposting-prediction.</p>
+<p class="ref">[2] F. Pedregosa et al., "Scikit-learn: Machine learning in Python," <i>JMLR</i>, vol. 12, pp. 2825–2830, 2011.</p>
+<p class="ref">[3] G. Ke et al., "LightGBM: A highly efficient gradient boosting decision tree," in <i>Proc. NeurIPS</i>, 2017.</p>
+
+</div></body></html>
