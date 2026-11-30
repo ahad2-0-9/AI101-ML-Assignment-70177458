@@ -1,0 +1,102 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>C1 Report</title><style>
+@page { size: A4; margin: 17mm 15mm 18mm 15mm; }
+body { font-family: "Times New Roman", Times, serif; font-size: 10pt; line-height: 1.17; margin: 0; color: #000; }
+h1 { font-size: 21pt; font-weight: normal; text-align: center; margin: 0 0 5px; line-height: 1.12; }
+.auth { text-align: center; font-size: 10pt; margin-bottom: 10px; }
+.auth i { font-size: 9pt; }
+.cols { column-count: 2; column-gap: 6mm; text-align: justify; hyphens: auto; }
+h2 { font-size: 10pt; font-variant: small-caps; text-align: center; font-weight: normal; margin: 8px 0 3px; break-after: avoid; }
+h3 { font-size: 10pt; font-style: italic; font-weight: normal; margin: 5px 0 2px; break-after: avoid; }
+p { margin: 0 0 3px; text-indent: 1em; }
+p.ni { text-indent: 0; }
+table { border-collapse: collapse; margin: 3px auto 6px; font-size: 7.8pt; break-inside: avoid; width: 100%; }
+caption { font-size: 7.8pt; font-variant: small-caps; margin-bottom: 2px; }
+th, td { padding: 0.5px 3px; text-align: left; vertical-align: top; }
+thead tr { border-top: 1.2px solid #000; border-bottom: 0.6px solid #000; }
+tbody tr:last-child { border-bottom: 1.2px solid #000; }
+td.n, th.n { text-align: right; }
+figure { margin: 4px 0 6px; text-align: center; break-inside: avoid; }
+figure img { width: 100%; }
+figure img.half { width: 78%; }
+figcaption { font-size: 7.8pt; text-align: left; margin-top: 1px; }
+.ref { font-size: 7.8pt; text-indent: -1.6em; padding-left: 1.6em; margin-bottom: 1px; }
+.disc { font-size: 8.6pt; }
+</style></head><body>
+<h1>C1 — English-to-Urdu Neural Machine Translation</h1>
+<div class="auth">Ahad Ahmed &nbsp;·&nbsp; Roll No. 70177458 &nbsp;·&nbsp; Section B<br>
+<i>AI-101 Introduction to Artificial Intelligence, Department of Intelligent Systems, The University of Lahore<br>
+GitHub: https://github.com/ahad2-0-9/AI101-ML-Assignment-70177458</i></div>
+<div class="cols">
+<h2>I. Introduction</h2>
+<p>Urdu has well over 200 million speakers, but compared with European languages there is little clean parallel text to train translation systems on. It is also a hard target language: it is written right to left, puts the verb at the end of the sentence, and has many word endings. In this task I cleaned the noisy OPUS-100 English–Urdu corpus, trained a GRU encoder–decoder with Bahdanau attention from scratch on 50,000 sentence pairs, compared greedy decoding with beam search, and compared everything with the pretrained MarianMT model <i>opus-mt-en-ur</i>. MarianMT was far better (BLEU 25.7, chrF 46.3 against 5.6 and 21.7 for my model). My model translates religious text reasonably but makes things up on everyday sentences, and MarianMT shows clear signs of having seen the test sentences before.</p>
+
+<h2>II. Problem Statement</h2>
+<p>The input <i>X</i> is an English sentence and the output <i>y</i> is its Urdu translation, generated one sub-word at a time. This is supervised sequence-to-sequence learning (text to text). Quality is measured with sacreBLEU and chrF on the 2,000 official test pairs. The constraints are a small, noisy training set, a free Kaggle GPU, and the different word order of the two languages (English is subject–verb–object, Urdu is subject–object–verb).</p>
+
+<h2>III. Dataset Used</h2>
+<p>I used the English–Urdu part of OPUS-100 [1] from Hugging Face (Helsinki-NLP/opus-100, config en-ur), with 753,913 training pairs and 2,000 validation and 2,000 test pairs. The data comes from subtitles, software localisation and other web sources, and a large share of it is religious text. I cleaned the training data in this order: removed empty pairs, removed duplicate pairs, removed pairs whose length ratio was above 3, removed sentences longer than 30 words, and removed pairs whose Urdu side contained no Urdu script. From the 431,215 clean pairs I sampled 50,000 for training (seed 42). The official validation and test sets were not filtered.</p>
+
+<h2>IV. Dataset Statistics</h2>
+<p>Table I gives the cleaning counts and the main statistics. Most of the removed pairs were long sentences (287,124). Word-level vocabularies are large, and on the test set 7.0% of English and 4.7% of Urdu words never appear in the training subset. Fig. 1 shows the sentence lengths.</p>
+<table><caption>Table I<br>Cleaning steps and dataset statistics</caption>
+<thead><tr><th>Step / property</th><th class="n">Pairs left</th><th class="n">Removed</th></tr></thead>
+<tbody>
+<tr><td>Raw training pairs</td><td class="n">753,913</td><td class="n">0</td></tr>
+<tr><td>Remove empty</td><td class="n">753,913</td><td class="n">0</td></tr>
+<tr><td>Remove duplicate pairs</td><td class="n">724,408</td><td class="n">29,505</td></tr>
+<tr><td>Length ratio ≤ 3</td><td class="n">719,690</td><td class="n">4,718</td></tr>
+<tr><td>≤ 30 words</td><td class="n">432,566</td><td class="n">287,124</td></tr>
+<tr><td>Urdu script present</td><td class="n">431,215</td><td class="n">1,351</td></tr>
+<tr><td colspan="3">Training subset 50,000 · val 2,000 · test 2,000. Mean length (train): en 13.9, ur 16.1 words. Vocabulary (train): en 35,345, ur 19,785 words.</td></tr>
+</tbody></table>
+<figure><img class="half" src="../../figures/C1_lengths.png"><figcaption>Fig. 1. Sentence lengths in the 50k training subset.</figcaption></figure>
+
+<h2>V. Methodology</h2>
+<h3>A. Learning Setting</h3>
+<p>For tokenisation I trained a SentencePiece BPE model with 8,000 sub-words for each language on the training subset only. I chose sub-words over a word-level vocabulary because Urdu's many word forms make word vocabularies huge and leave many unknown words; with BPE the test &lt;unk&gt; rate fell to 0.000% for English and 0.008% for Urdu. Model 1 is my own encoder–decoder: a bidirectional GRU encoder, Bahdanau (additive) attention, and a GRU decoder trained with teacher forcing. Attention matters here because the decoder has to produce the Urdu verb at the end while the English verb sits in the middle. Model 2 is MarianMT, a Transformer trained by Helsinki-NLP on OPUS data, which I only evaluated.</p>
+<h3>B. Data Split Approach</h3>
+<p>I used the official OPUS-100 splits: the 50,000-pair cleaned training sample for training, the 2,000 validation pairs for early stopping, and the 2,000 test pairs once at the end. The tokenisers were trained on the training subset only.</p>
+<h3>C. Parameter Settings</h3>
+<table><caption>Table II<br>Model 1 settings</caption>
+<thead><tr><th>Setting</th><th>Value</th></tr></thead>
+<tbody>
+<tr><td>Tokeniser</td><td>SentencePiece BPE, 8,000 per language</td></tr>
+<tr><td>Encoder / decoder</td><td>Bi-GRU 512 per direction / GRU 512, attention</td></tr>
+<tr><td>Embedding, dropout</td><td>256, 0.3; 24.9 M parameters</td></tr>
+<tr><td>Training</td><td>Adam lr 0.001, batch 64, grad clip 1.0, teacher forcing</td></tr>
+<tr><td>Stopping</td><td>max 15 epochs, patience 2 on val loss; best at epoch 2, stopped after 4</td></tr>
+<tr><td>Decoding</td><td>greedy; beam k = 4 (length-normalised)</td></tr>
+<tr><td>Hardware / time</td><td>Kaggle Tesla T4, 15.6 min training</td></tr>
+</tbody></table>
+
+<h2>VI. Results and Analysis</h2>
+<h3>A. Results</h3>
+<p>Table III shows the scores on the 2,000 test pairs, and Fig. 2 breaks BLEU down by source-sentence length.</p>
+<table><caption>Table III<br>Test results (2,000 pairs)</caption>
+<thead><tr><th>Model</th><th class="n">BLEU</th><th class="n">chrF</th><th class="n">Decode (s)</th><th class="n">Repeat %</th></tr></thead>
+<tbody>
+<tr><td>GRU + attn, greedy</td><td class="n">5.1</td><td class="n">21.2</td><td class="n">9</td><td class="n">8.1</td></tr>
+<tr><td>GRU + attn, beam 4</td><td class="n">5.6</td><td class="n">21.7</td><td class="n">73</td><td class="n">6.1</td></tr>
+<tr><td><b>MarianMT</b></td><td class="n"><b>25.7</b></td><td class="n"><b>46.3</b></td><td class="n">160</td><td class="n">4.6</td></tr>
+</tbody></table>
+<figure><img class="half" src="../../figures/C1_bleu_by_length.png"><figcaption>Fig. 2. BLEU by English source length for both models.</figcaption></figure>
+<h3>B. Analysis</h3>
+<p><i>Size of the gap, and contamination.</i> MarianMT is ahead by about 20 BLEU and 25 chrF points. That is expected: it is a Transformer trained on millions of OPUS sentence pairs, while my GRU saw 50,000 pairs and started to overfit after just two epochs (validation loss was lowest at epoch 2 while training loss kept falling from 2.65 to 1.75). Contamination is also very likely. MarianMT was trained on OPUS, and the OPUS-100 test pairs come from the same sources. Among my ten example translations, MarianMT's output for sentence 1289 is word for word identical to the reference, and its outputs for sentences 938 and 1731 are nearly identical to the references. Its score is therefore probably optimistic.</p>
+<p><i>Which errors dominate?</i> The most serious problem is hallucination caused by the domain. The training data is mostly Quran translations, so verses are translated reasonably (sentences 1333 and 1289 keep their meaning), but everyday sentences get unrelated, religious-sounding output. "Snowden is still in hiding" came out as a sentence about "this article", and "What does this Baluchi guy look like?" became a religious phrase. Repetition is second: 8.1% of greedy outputs repeat a word or phrase (MarianMT 4.6%, references 2.5%), for example the phrase for "I will slaughter him" written three times. My outputs are also too short (15.7–17.4 words against 21.6 in the references). Unknown words are rare thanks to BPE, and word order is usually right when the meaning is right, so neither of those dominates.</p>
+<p><i>Sentence length and beam search.</i> My model does best on medium sentences (11–20 words: BLEU 8.3 with beam search) and worst on sentences over 30 words (3.2), which it never saw in training. Short sentences (1–10 words, 5.8) are also weak because many of them are everyday phrases outside the religious domain. MarianMT stays between 23 and 27 for every length. Beam search helped a little (BLEU 5.1 → 5.6, chrF 21.2 → 21.7, repetition 8.1% → 6.1%), mostly on short and medium sentences, but it was about eight times slower.</p>
+<p><i>Limitations.</i> BLEU is sensitive to Urdu spelling variants, the test set mixes domains, and the contamination means MarianMT's score is an upper bound.</p>
+
+<h2>VII. Conclusion</h2>
+<p>A GRU with attention trained from scratch learns Urdu word order and handles in-domain religious text, but with only 50,000 noisy pairs it overfits quickly and hallucinates outside that domain (BLEU 5.6). The pretrained MarianMT is much stronger (BLEU 25.7), although part of that is likely test-set overlap. More varied training data and a Transformer would be the next steps.</p>
+
+<h2>AI Use Disclosure</h2>
+<p class="ni disc">I used Claude (Anthropic, Claude Code, Opus 5.5) to write the notebook code, to help with problems while running it on Kaggle, to assist with judging the error types from the printed example translations, and to draft the text of this report from my notebook's results. I ran the notebook myself on a Kaggle T4 GPU. The code cells, the Introduction/Analysis/Conclusion of the notebook and the wording of this report were generated or substantially assisted by AI. I verified the content by reading every notebook cell and checking each number in this report against the notebook output. All experiments, results and analysis in this report were produced and checked by me, and I take full responsibility for this work.</p>
+
+<h2>References</h2>
+<p class="ref">[1] B. Zhang, P. Williams, I. Titov and R. Sennrich, "Improving massively multilingual neural machine translation and zero-shot translation," in <i>Proc. ACL</i>, 2020.</p>
+<p class="ref">[2] D. Bahdanau, K. Cho and Y. Bengio, "Neural machine translation by jointly learning to align and translate," in <i>Proc. ICLR</i>, 2015.</p>
+<p class="ref">[3] T. Kudo and J. Richardson, "SentencePiece: A simple and language independent subword tokenizer," in <i>Proc. EMNLP</i>, 2018.</p>
+<p class="ref">[4] J. Tiedemann and S. Thottingal, "OPUS-MT: Building open translation services for the world," in <i>Proc. EAMT</i>, 2020.</p>
+<p class="ref">[5] M. Post, "A call for clarity in reporting BLEU scores," in <i>Proc. WMT</i>, 2018.</p>
+
+</div></body></html>
